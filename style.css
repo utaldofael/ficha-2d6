@@ -513,12 +513,6 @@ textarea:focus {
 }
 
 /* Perícias */
-.skills-columns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
 .skills-table,
 .combat-table,
 .inventory-table {
@@ -559,8 +553,7 @@ textarea:focus {
   text-align: center !important;
 }
 
-.skill-name-input,
-.skill-name {
+.skill-name-input {
   resize: none;
   overflow: hidden;
   line-height: 1.25;
@@ -571,7 +564,11 @@ textarea:focus {
 }
 
 .skill-name {
-  overflow-wrap: anywhere;
+  display: block;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: left;
+  white-space: nowrap;
 }
 
 .atb-select {
@@ -756,7 +753,6 @@ textarea:focus {
 
   .sheet-columns,
   .header-fields,
-  .skills-columns,
   .notes-section,
   .inventory-summary-bar {
     grid-template-columns: 1fr;

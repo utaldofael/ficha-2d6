@@ -30,7 +30,6 @@
     ...Array.from({ length: 16 }, (_, i) => `skill-l-${i}`),
     ...Array.from({ length: 16 }, (_, i) => `skill-r-${i}`),
   ];
-  const SKILLS_PER_COLUMN = Math.ceil(SKILL_NAMES.length / 2);
 
   // Elementos principais
   const campaignModeEl = document.getElementById('campaign-mode');
@@ -666,16 +665,10 @@
   setupTabsAndSteps();
   buildCombatRows('combat-expanded-tbody', 'combat-exp', COMBAT_EXPANDED_ROWS);
   buildInventoryRows();
-  const skillSplitIndex = SKILLS_PER_COLUMN;
   buildSkillRows(
-    'skills-tbody-left',
-    SKILL_NAMES.slice(0, skillSplitIndex),
-    LEGACY_SKILL_ROW_IDS.slice(0, skillSplitIndex)
-  );
-  buildSkillRows(
-    'skills-tbody-right',
-    SKILL_NAMES.slice(skillSplitIndex),
-    LEGACY_SKILL_ROW_IDS.slice(skillSplitIndex, SKILL_NAMES.length)
+    'skills-tbody',
+    SKILL_NAMES,
+    LEGACY_SKILL_ROW_IDS.slice(0, SKILL_NAMES.length)
   );
   setupMarkers();
   bindEvents();
