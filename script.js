@@ -52,8 +52,21 @@
   let editingCombatId = null;
   let editingInventoryId = null;
 
+  function hasOwn(obj, prop) {
+    return Object.prototype.hasOwnProperty.call(obj, prop);
+  }
+
   function generateRecordId(prefix) {
     return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function generateUniqueId(prefix, usedIds) {
+    let id;
+    do {
+      id = generateRecordId(prefix);
+    } while (usedIds.has(id));
+    usedIds.add(id);
+    return id;
   }
 
   function populateAtbSelect(selectEl) {
@@ -185,11 +198,20 @@
           canvas.width = width;
           canvas.height = height;
           const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            reject(new Error('Não foi possível processar a imagem neste navegador.'));
+            return;
+          }
           ctx.drawImage(img, 0, 0, width, height);
           try {
-            resolve(canvas.toDataURL('image/jpeg', quality));
+            const compressed = canvas.toDataURL('image/jpeg', quality);
+            if (!compressed || !compressed.startsWith('data:image/')) {
+              reject(new Error('Falha ao comprimir a imagem selecionada.'));
+              return;
+            }
+            resolve(compressed);
           } catch {
-            resolve(reader.result);
+            reject(new Error('Não foi possível comprimir a imagem selecionada.'));
           }
         };
         img.src = reader.result;
@@ -285,9 +307,7 @@
       combatFormCritEl.value = record.crit || '';
       combatFormMultEl.value = record.mult || '';
       combatFormBonusEl.value = record.attackBonus || '';
-      combatFormDamageTypeEl.value = EXTRA_DAMAGE_TYPES.includes(record.damageType)
-        ? record.damageType
-        : EXTRA_DAMAGE_TYPES[0];
+      combatFormDamageTypeEl.value = record.damageType || '';
       combatFormRangeEl.value = record.range || '';
       combatFormSkillEl.value = record.skill || '';
       combatFormDamageAttrEl.value = record.damageAttr || '';
@@ -522,10 +542,6 @@
           combatFormMultEl.focus();
           return;
         }
-        if (!EXTRA_DAMAGE_TYPES.includes(damageType)) {
-          combatFormDamageTypeEl.focus();
-          return;
-        }
 
         const extraResult = collectExtraDamages();
         if (!extraResult.valid) return;
@@ -545,20 +561,29 @@
           notes,
         };
 
+        const previousCombatItems = combatItems;
         if (editingCombatId) {
           combatItems = combatItems.map((item) =>
             item.id === editingCombatId ? { ...item, ...payload } : item
           );
         } else {
-          combatItems.push({
-            id: generateRecordId('cbt'),
-            ...payload,
-          });
+          const usedIds = new Set(combatItems.map((item) => item.id));
+          combatItems = [
+            ...combatItems,
+            {
+              id: generateUniqueId('cbt', usedIds),
+              ...payload,
+            },
+          ];
+        }
+
+        if (!saveSheet()) {
+          combatItems = previousCombatItems;
+          return;
         }
 
         closeCombatForm();
         renderCombatList();
-        saveSheet();
       });
     }
   }
@@ -907,6 +932,20 @@
   });
 
   // ---------- Migração de dados antigos ----------
+  function hasLegacyCombatFields(fields) {
+    if (!fields || typeof fields !== 'object') return false;
+    return Object.keys(fields).some((key) =>
+      /^(combat-exp|combat)-(\d+)-(name|atb|pts|details)$/.test(key)
+    );
+  }
+
+  function hasLegacyInventoryFields(fields) {
+    if (!fields || typeof fields !== 'object') return false;
+    return Object.keys(fields).some((key) =>
+      /^inv-(\d+)-(qtd|item|peso|dur|val)$/.test(key)
+    );
+  }
+
   function migrateLegacyCombat(fields) {
     if (!fields || typeof fields !== 'object') return [];
     const grouped = new Map();
@@ -978,6 +1017,7 @@
   }
 
   function normalizeCombatList(list) {
+    const usedIds = new Set();
     return list
       .filter((entry) => entry && typeof entry === 'object')
       .map((entry) => {
@@ -993,8 +1033,17 @@
               .filter((ed) => ed.damage)
           : [];
 
+        const rawId = typeof entry.id === 'string' ? entry.id.trim() : '';
+        let id;
+        if (rawId && !usedIds.has(rawId)) {
+          id = rawId;
+          usedIds.add(id);
+        } else {
+          id = generateUniqueId('cbt', usedIds);
+        }
+
         return {
-          id: typeof entry.id === 'string' && entry.id ? entry.id : generateRecordId('cbt'),
+          id,
           name: String(entry.name ?? '').trim(),
           damage: String(entry.damage ?? '').trim(),
           crit: String(entry.crit ?? '').trim(),
@@ -1015,16 +1064,28 @@
   }
 
   function normalizeInventoryList(list) {
+    const usedIds = new Set();
     return list
       .filter((entry) => entry && typeof entry === 'object')
-      .map((entry) => ({
-        id: typeof entry.id === 'string' && entry.id ? entry.id : generateRecordId('inv'),
-        qtd: String(entry.qtd ?? '').trim(),
-        item: String(entry.item ?? '').trim(),
-        peso: String(entry.peso ?? '').trim(),
-        dur: String(entry.dur ?? '').trim(),
-        val: String(entry.val ?? '').trim(),
-      }));
+      .map((entry) => {
+        const rawId = typeof entry.id === 'string' ? entry.id.trim() : '';
+        let id;
+        if (rawId && !usedIds.has(rawId)) {
+          id = rawId;
+          usedIds.add(id);
+        } else {
+          id = generateUniqueId('inv', usedIds);
+        }
+
+        return {
+          id,
+          qtd: String(entry.qtd ?? '').trim(),
+          item: String(entry.item ?? '').trim(),
+          peso: String(entry.peso ?? '').trim(),
+          dur: String(entry.dur ?? '').trim(),
+          val: String(entry.val ?? '').trim(),
+        };
+      });
   }
 
   // ---------- Persistência (localStorage + JSON) ----------
@@ -1071,21 +1132,27 @@
       throw new Error('Formato inválido para lista de inventário.');
     }
 
-    if (data.campaignMode) campaignModeEl.value = data.campaignMode;
-    if (data.peMode) peModeEl.value = data.peMode;
+    if (hasOwn(data, 'campaignMode') && data.campaignMode) campaignModeEl.value = data.campaignMode;
+    if (hasOwn(data, 'peMode') && data.peMode) peModeEl.value = data.peMode;
 
-    pvTotalEl.dataset.manualOverride = data.pvTotalManual ? 'true' : 'false';
-    pvMortoEl.dataset.manualOverride = data.pvMortoManual ? 'true' : 'false';
-    peTotalEl.dataset.manualOverride = data.peTotalManual ? 'true' : 'false';
+    if (hasOwn(data, 'pvTotalManual')) {
+      pvTotalEl.dataset.manualOverride = data.pvTotalManual ? 'true' : 'false';
+    }
+    if (hasOwn(data, 'pvMortoManual')) {
+      pvMortoEl.dataset.manualOverride = data.pvMortoManual ? 'true' : 'false';
+    }
+    if (hasOwn(data, 'peTotalManual')) {
+      peTotalEl.dataset.manualOverride = data.peTotalManual ? 'true' : 'false';
+    }
 
-    if (data.fields && typeof data.fields === 'object') {
+    if (hasOwn(data, 'fields') && data.fields && typeof data.fields === 'object') {
       Object.entries(data.fields).forEach(([id, val]) => {
         const el = document.getElementById(id);
         if (el) el.value = val;
       });
     }
 
-    if (data.markers && typeof data.markers === 'object') {
+    if (hasOwn(data, 'markers') && data.markers && typeof data.markers === 'object') {
       Object.entries(data.markers).forEach(([key, arr]) => {
         const group = document.querySelector(`[data-marker-group="${key}"]`);
         if (!group || !Array.isArray(arr)) return;
@@ -1097,23 +1164,26 @@
     }
 
     let migrated = false;
-    if (Array.isArray(data.combatItems)) {
+    if (hasOwn(data, 'combatItems')) {
       combatItems = normalizeCombatList(data.combatItems);
-    } else {
+    } else if (hasOwn(data, 'fields') && hasLegacyCombatFields(data.fields)) {
       combatItems = migrateLegacyCombat(data.fields);
       migrated = true;
     }
 
-    if (Array.isArray(data.inventoryItems)) {
+    if (hasOwn(data, 'inventoryItems')) {
       inventoryItems = normalizeInventoryList(data.inventoryItems);
-    } else {
+    } else if (hasOwn(data, 'fields') && hasLegacyInventoryFields(data.fields)) {
       inventoryItems = migrateLegacyInventory(data.fields);
       migrated = true;
     }
 
+    if (hasOwn(data, 'portrait')) {
+      setPortrait(data.portrait || '');
+    }
+
     closeCombatForm();
     closeInventoryForm();
-    setPortrait(data.portrait || '');
     updateVitals();
     updateAllCalcRows();
     renderInventoryList();
@@ -1125,11 +1195,15 @@
   function saveSheet() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(collectData()));
+      return true;
     } catch (err) {
       console.warn('Não foi possível salvar no localStorage:', err);
       if (err && err.name === 'QuotaExceededError') {
-        alert('Limite de armazenamento local atingido. Tente remover ou usar imagens menores.');
+        alert('Limite de armazenamento local atingido. A alteração não foi salva. Tente remover ou usar imagens menores.');
+      } else {
+        alert('Não foi possível salvar os dados no armazenamento local.');
       }
+      return false;
     }
   }
 
