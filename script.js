@@ -2,6 +2,7 @@
   const STORAGE_KEY = 'ficha_2d6_v1';
   const THEME_KEY = 'ficha_2d6_theme';
   const ATB_OPTIONS = ['', 'FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR', 'POD'];
+  const EXTRA_DAMAGE_TYPES = ['Balístico', 'Cortante', 'Perfurante'];
   const SKILL_NAMES = [
     'Armas Brancas',
     'Armas de Fogo',
@@ -124,44 +125,183 @@
     });
   }
 
-  // ---------- Combate Dinâmico (Formulário + Cartões) ----------
+  // ---------- Combate Dinâmico (Formulário Completo + Cartões) ----------
   const combatFormEl = document.getElementById('combat-form');
   const combatFormTitleEl = document.getElementById('combat-form-title');
   const combatFormNameEl = document.getElementById('combat-form-name');
-  const combatFormAtbEl = document.getElementById('combat-form-atb');
-  const combatFormPtsEl = document.getElementById('combat-form-pts');
-  const combatFormValEl = document.getElementById('combat-form-val');
-  const combatFormDetailsEl = document.getElementById('combat-form-details');
+  const combatFormDamageEl = document.getElementById('combat-form-damage');
+  const combatFormCritEl = document.getElementById('combat-form-crit');
+  const combatFormMultEl = document.getElementById('combat-form-mult');
+  const combatFormBonusEl = document.getElementById('combat-form-bonus');
+  const combatFormDamageTypeEl = document.getElementById('combat-form-damage-type');
+  const combatFormRangeEl = document.getElementById('combat-form-range');
+  const combatFormSkillEl = document.getElementById('combat-form-skill');
+  const combatFormDamageAttrEl = document.getElementById('combat-form-damage-attr');
+  const combatExtraDamagesListEl = document.getElementById('combat-extra-damages-list');
+  const combatImageInputEl = document.getElementById('combat-form-image');
+  const combatImagePreviewBoxEl = document.getElementById('combat-image-preview-box');
+  const combatImagePreviewEl = document.getElementById('combat-image-preview');
+  const btnCombatSelectImageEl = document.getElementById('btn-combat-select-image');
+  const btnCombatRemoveImageEl = document.getElementById('btn-combat-remove-image');
+  const combatFormNotesEl = document.getElementById('combat-form-notes');
   const combatListEl = document.getElementById('combat-list');
 
-  function updateCombatFormVal() {
-    if (!combatFormValEl || !combatFormAtbEl || !combatFormPtsEl) return;
-    combatFormValEl.value = calcCombatValue(combatFormAtbEl.value, combatFormPtsEl.value);
+  let combatFormImageData = '';
+
+  function setCombatFormImage(dataUrl) {
+    combatFormImageData = dataUrl || '';
+    if (combatFormImageData) {
+      combatImagePreviewEl.src = combatFormImageData;
+      combatImagePreviewBoxEl.hidden = false;
+      btnCombatRemoveImageEl.hidden = false;
+      btnCombatSelectImageEl.textContent = 'Trocar imagem';
+    } else {
+      combatImagePreviewEl.removeAttribute('src');
+      combatImagePreviewBoxEl.hidden = true;
+      btnCombatRemoveImageEl.hidden = true;
+      btnCombatSelectImageEl.textContent = 'Selecionar imagem';
+    }
+  }
+
+  function compressImageFile(file, maxDim = 480, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Erro ao ler imagem.'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('Arquivo de imagem inválido.'));
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          try {
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          } catch {
+            resolve(reader.result);
+          }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function addExtraDamageRow(data = { damage: '', type: 'Balístico' }) {
+    if (!combatExtraDamagesListEl) return;
+    const row = document.createElement('div');
+    row.className = 'extra-damage-row';
+
+    const dmgField = document.createElement('div');
+    dmgField.className = 'form-field';
+    const dmgLabel = document.createElement('label');
+    dmgLabel.textContent = 'Dano *';
+    const dmgInput = document.createElement('input');
+    dmgInput.type = 'text';
+    dmgInput.className = 'extra-damage-value';
+    dmgInput.placeholder = 'Ex.: 1d6';
+    dmgInput.required = true;
+    dmgInput.value = data.damage || '';
+    dmgField.append(dmgLabel, dmgInput);
+
+    const typeField = document.createElement('div');
+    typeField.className = 'form-field';
+    const typeLabel = document.createElement('label');
+    typeLabel.textContent = 'Tipo *';
+    const typeSelect = document.createElement('select');
+    typeSelect.className = 'extra-damage-type';
+    typeSelect.required = true;
+    EXTRA_DAMAGE_TYPES.forEach((optText) => {
+      const opt = document.createElement('option');
+      opt.value = optText;
+      opt.textContent = optText;
+      typeSelect.appendChild(opt);
+    });
+    typeSelect.value = EXTRA_DAMAGE_TYPES.includes(data.type) ? data.type : EXTRA_DAMAGE_TYPES[0];
+    typeField.append(typeLabel, typeSelect);
+
+    const btnRemove = document.createElement('button');
+    btnRemove.type = 'button';
+    btnRemove.className = 'btn-secondary btn-danger-outline btn-remove-extra';
+    btnRemove.textContent = 'Remover';
+    btnRemove.addEventListener('click', () => {
+      row.remove();
+    });
+
+    row.append(dmgField, typeField, btnRemove);
+    combatExtraDamagesListEl.appendChild(row);
+  }
+
+  function collectExtraDamages() {
+    if (!combatExtraDamagesListEl) return { valid: true, items: [] };
+    const rows = Array.from(combatExtraDamagesListEl.querySelectorAll('.extra-damage-row'));
+    const items = [];
+    for (const row of rows) {
+      const dmgInput = row.querySelector('.extra-damage-value');
+      const typeSelect = row.querySelector('.extra-damage-type');
+      const damage = (dmgInput?.value || '').trim();
+      const type = (typeSelect?.value || '').trim();
+      if (!damage) {
+        dmgInput?.focus();
+        return { valid: false, items: [] };
+      }
+      if (!EXTRA_DAMAGE_TYPES.includes(type)) {
+        typeSelect?.focus();
+        return { valid: false, items: [] };
+      }
+      items.push({ damage, type });
+    }
+    return { valid: true, items };
   }
 
   function closeCombatForm() {
     if (!combatFormEl) return;
     editingCombatId = null;
     combatFormEl.reset();
-    if (combatFormValEl) combatFormValEl.value = '';
+    if (combatExtraDamagesListEl) combatExtraDamagesListEl.innerHTML = '';
+    setCombatFormImage('');
     combatFormEl.hidden = true;
   }
 
   function openCombatForm(record = null) {
     if (!combatFormEl) return;
+    if (combatExtraDamagesListEl) combatExtraDamagesListEl.innerHTML = '';
     if (record) {
       editingCombatId = record.id;
       combatFormTitleEl.textContent = 'Editar Ataque';
       combatFormNameEl.value = record.name || '';
-      combatFormAtbEl.value = record.atb || '';
-      combatFormPtsEl.value = record.pts ?? '';
-      combatFormDetailsEl.value = record.details || '';
+      combatFormDamageEl.value = record.damage || '';
+      combatFormCritEl.value = record.crit || '';
+      combatFormMultEl.value = record.mult || '';
+      combatFormBonusEl.value = record.attackBonus || '';
+      combatFormDamageTypeEl.value = EXTRA_DAMAGE_TYPES.includes(record.damageType)
+        ? record.damageType
+        : EXTRA_DAMAGE_TYPES[0];
+      combatFormRangeEl.value = record.range || '';
+      combatFormSkillEl.value = record.skill || '';
+      combatFormDamageAttrEl.value = record.damageAttr || '';
+      combatFormNotesEl.value = record.notes || '';
+      setCombatFormImage(record.image || '');
+      if (Array.isArray(record.extraDamages)) {
+        record.extraDamages.forEach((ed) => addExtraDamageRow(ed));
+      }
     } else {
       editingCombatId = null;
       combatFormTitleEl.textContent = 'Novo Ataque';
       combatFormEl.reset();
+      setCombatFormImage('');
     }
-    updateCombatFormVal();
     combatFormEl.hidden = false;
     combatFormNameEl.focus();
   }
@@ -189,17 +329,25 @@
       const titleWrap = document.createElement('div');
       titleWrap.className = 'card-title-wrap';
 
+      if (item.image) {
+        const thumb = document.createElement('img');
+        thumb.className = 'combat-card-thumb';
+        thumb.src = item.image;
+        thumb.alt = item.name || 'Imagem do ataque';
+        titleWrap.appendChild(thumb);
+      }
+
       const title = document.createElement('h4');
       title.className = 'card-title';
       title.textContent = item.name || 'Ataque sem nome';
       titleWrap.appendChild(title);
 
-      const calcVal = calcCombatValue(item.atb, item.pts);
-      if (calcVal !== '') {
+      const legacyCalcVal = calcCombatValue(item.atb, item.pts);
+      if (legacyCalcVal !== '') {
         const valBadge = document.createElement('span');
         valBadge.className = 'card-value-badge';
         valBadge.title = 'Valor Total (ATB + Pts)';
-        valBadge.textContent = `VALOR ${calcVal}`;
+        valBadge.textContent = `VALOR ${legacyCalcVal}`;
         titleWrap.appendChild(valBadge);
       }
 
@@ -215,8 +363,9 @@
       const btnRemove = document.createElement('button');
       btnRemove.type = 'button';
       btnRemove.className = 'card-action-btn card-action-danger';
-      btnRemove.textContent = 'Remover';
+      btnRemove.textContent = 'Excluir';
       btnRemove.addEventListener('click', () => {
+        if (!confirm(`Deseja excluir o ataque "${item.name || 'sem nome'}"?`)) return;
         if (editingCombatId === item.id) closeCombatForm();
         combatItems = combatItems.filter((c) => c.id !== item.id);
         renderCombatList();
@@ -229,7 +378,7 @@
       const meta = document.createElement('div');
       meta.className = 'card-meta-grid combat-meta-grid';
 
-      const addMeta = (label, value, fullWidth = false) => {
+      const addMeta = (container, label, value, fullWidth = false) => {
         const box = document.createElement('div');
         box.className = fullWidth ? 'card-meta-item card-meta-full' : 'card-meta-item';
         const lbl = document.createElement('span');
@@ -239,26 +388,78 @@
         val.className = 'card-meta-value';
         val.textContent = value !== '' && value !== undefined && value !== null ? String(value) : '—';
         box.append(lbl, val);
-        meta.appendChild(box);
+        container.appendChild(box);
       };
 
-      addMeta('ATB', item.atb || '—');
-      addMeta('Pts', item.pts !== '' && item.pts !== undefined ? item.pts : '—');
-      addMeta('VALOR', calcVal !== '' ? calcVal : '—');
-      if (item.details) {
-        addMeta('Dano Básico / Cargas / Tiros / Detalhes', item.details, true);
-      }
+      addMeta(meta, 'Dano', item.damage);
+      addMeta(meta, 'Crítico', item.crit);
+      addMeta(meta, 'Multiplicador', item.mult);
+      if (item.attackBonus) addMeta(meta, 'Ataque Bônus', item.attackBonus);
+      if (item.damageType) addMeta(meta, 'Tipo de Dano', item.damageType);
 
       card.append(header, meta);
+
+      const hasExtraDetails = Boolean(
+        item.range ||
+        item.skill ||
+        item.damageAttr ||
+        item.notes ||
+        (Array.isArray(item.extraDamages) && item.extraDamages.length > 0) ||
+        item.atb ||
+        item.pts
+      );
+
+      if (hasExtraDetails) {
+        const detailsEl = document.createElement('details');
+        detailsEl.className = 'card-details';
+
+        const summary = document.createElement('summary');
+        summary.textContent = 'Detalhes do ataque';
+        detailsEl.appendChild(summary);
+
+        const detailsGrid = document.createElement('div');
+        detailsGrid.className = 'card-meta-grid combat-details-grid';
+
+        if (item.range) addMeta(detailsGrid, 'Alcance', item.range);
+        if (item.skill) addMeta(detailsGrid, 'Perícia', item.skill);
+        if (item.damageAttr) addMeta(detailsGrid, 'Atributo Dano', item.damageAttr);
+        if (item.atb || item.pts) {
+          addMeta(detailsGrid, 'ATB / Pts (Legado)', `${item.atb || '—'} / ${item.pts || '0'} (Valor ${legacyCalcVal !== '' ? legacyCalcVal : '—'})`);
+        }
+
+        if (Array.isArray(item.extraDamages) && item.extraDamages.length > 0) {
+          const extraText = item.extraDamages.map((ed) => `${ed.damage} (${ed.type})`).join(' + ');
+          addMeta(detailsGrid, 'Danos Extras', extraText, true);
+        }
+
+        if (item.notes) {
+          addMeta(detailsGrid, 'Anotações', item.notes, true);
+        }
+
+        detailsEl.appendChild(detailsGrid);
+        card.appendChild(detailsEl);
+      }
+
       combatListEl.appendChild(card);
     });
   }
 
   function setupCombatDynamic() {
-    populateAtbSelect(combatFormAtbEl);
+    populateAtbSelect(combatFormDamageAttrEl);
+
+    const skillsDatalist = document.getElementById('combat-skills-datalist');
+    if (skillsDatalist) {
+      skillsDatalist.innerHTML = '';
+      SKILL_NAMES.forEach((name) => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        skillsDatalist.appendChild(opt);
+      });
+    }
 
     const btnNew = document.getElementById('btn-new-combat');
     const btnCancel = document.getElementById('combat-form-cancel');
+    const btnAddExtra = document.getElementById('btn-add-extra-damage');
 
     if (btnNew) {
       btnNew.addEventListener('click', () => openCombatForm(null));
@@ -266,36 +467,92 @@
     if (btnCancel) {
       btnCancel.addEventListener('click', () => closeCombatForm());
     }
-    if (combatFormAtbEl) {
-      combatFormAtbEl.addEventListener('change', updateCombatFormVal);
+    if (btnAddExtra) {
+      btnAddExtra.addEventListener('click', () => addExtraDamageRow());
     }
-    if (combatFormPtsEl) {
-      combatFormPtsEl.addEventListener('input', updateCombatFormVal);
+    if (btnCombatSelectImageEl && combatImageInputEl) {
+      btnCombatSelectImageEl.addEventListener('click', () => combatImageInputEl.click());
+    }
+    if (btnCombatRemoveImageEl) {
+      btnCombatRemoveImageEl.addEventListener('click', () => {
+        setCombatFormImage('');
+        if (combatImageInputEl) combatImageInputEl.value = '';
+      });
+    }
+    if (combatImageInputEl) {
+      combatImageInputEl.addEventListener('change', async () => {
+        const file = combatImageInputEl.files[0];
+        if (!file) return;
+        try {
+          const dataUrl = await compressImageFile(file);
+          setCombatFormImage(dataUrl);
+        } catch (err) {
+          alert(err.message || 'Não foi possível carregar a imagem.');
+        }
+        combatImageInputEl.value = '';
+      });
     }
     if (combatFormEl) {
       combatFormEl.addEventListener('submit', (e) => {
         e.preventDefault();
         const name = combatFormNameEl.value.trim();
-        const atb = combatFormAtbEl.value;
-        const pts = combatFormPtsEl.value.trim();
-        const details = combatFormDetailsEl.value.trim();
+        const damage = combatFormDamageEl.value.trim();
+        const crit = combatFormCritEl.value.trim();
+        const mult = combatFormMultEl.value.trim();
+        const attackBonus = combatFormBonusEl.value.trim();
+        const damageType = combatFormDamageTypeEl.value.trim();
+        const range = combatFormRangeEl.value.trim();
+        const skill = combatFormSkillEl.value.trim();
+        const damageAttr = combatFormDamageAttrEl.value;
+        const notes = combatFormNotesEl.value.trim();
 
         if (!name) {
           combatFormNameEl.focus();
           return;
         }
+        if (!damage) {
+          combatFormDamageEl.focus();
+          return;
+        }
+        if (!crit) {
+          combatFormCritEl.focus();
+          return;
+        }
+        if (!mult) {
+          combatFormMultEl.focus();
+          return;
+        }
+        if (!EXTRA_DAMAGE_TYPES.includes(damageType)) {
+          combatFormDamageTypeEl.focus();
+          return;
+        }
+
+        const extraResult = collectExtraDamages();
+        if (!extraResult.valid) return;
+
+        const payload = {
+          name,
+          damage,
+          crit,
+          mult,
+          attackBonus,
+          damageType,
+          range,
+          skill,
+          damageAttr,
+          extraDamages: extraResult.items,
+          image: combatFormImageData,
+          notes,
+        };
 
         if (editingCombatId) {
           combatItems = combatItems.map((item) =>
-            item.id === editingCombatId ? { ...item, name, atb, pts, details } : item
+            item.id === editingCombatId ? { ...item, ...payload } : item
           );
         } else {
           combatItems.push({
             id: generateRecordId('cbt'),
-            name,
-            atb,
-            pts,
-            details,
+            ...payload,
           });
         }
 
@@ -598,7 +855,6 @@
       updateRowValue(row.dataset.calcRow);
     });
     renderCombatList();
-    updateCombatFormVal();
   }
 
   // ---------- Marcadores (Pontos Narrativos e Ação) ----------
@@ -677,6 +933,17 @@
       .map(({ name, atb, pts, details }) => ({
         id: generateRecordId('cbt'),
         name,
+        damage: '',
+        crit: '',
+        mult: '',
+        attackBonus: '',
+        damageType: '',
+        range: '',
+        skill: '',
+        damageAttr: '',
+        extraDamages: [],
+        image: '',
+        notes: details,
         atb,
         pts,
         details,
@@ -713,13 +980,38 @@
   function normalizeCombatList(list) {
     return list
       .filter((entry) => entry && typeof entry === 'object')
-      .map((entry) => ({
-        id: typeof entry.id === 'string' && entry.id ? entry.id : generateRecordId('cbt'),
-        name: String(entry.name ?? '').trim(),
-        atb: String(entry.atb ?? '').trim(),
-        pts: String(entry.pts ?? '').trim(),
-        details: String(entry.details ?? '').trim(),
-      }));
+      .map((entry) => {
+        const legacyDetails = String(entry.details ?? '').trim();
+        const rawNotes = String(entry.notes ?? '').trim();
+        const extraDamages = Array.isArray(entry.extraDamages)
+          ? entry.extraDamages
+              .filter((ed) => ed && typeof ed === 'object')
+              .map((ed) => ({
+                damage: String(ed.damage ?? '').trim(),
+                type: EXTRA_DAMAGE_TYPES.includes(ed.type) ? ed.type : EXTRA_DAMAGE_TYPES[0],
+              }))
+              .filter((ed) => ed.damage)
+          : [];
+
+        return {
+          id: typeof entry.id === 'string' && entry.id ? entry.id : generateRecordId('cbt'),
+          name: String(entry.name ?? '').trim(),
+          damage: String(entry.damage ?? '').trim(),
+          crit: String(entry.crit ?? '').trim(),
+          mult: String(entry.mult ?? '').trim(),
+          attackBonus: String(entry.attackBonus ?? '').trim(),
+          damageType: String(entry.damageType ?? '').trim(),
+          range: String(entry.range ?? '').trim(),
+          skill: String(entry.skill ?? '').trim(),
+          damageAttr: String(entry.damageAttr ?? '').trim(),
+          extraDamages,
+          image: typeof entry.image === 'string' ? entry.image : '',
+          notes: rawNotes || legacyDetails,
+          atb: String(entry.atb ?? '').trim(),
+          pts: String(entry.pts ?? '').trim(),
+          details: legacyDetails,
+        };
+      });
   }
 
   function normalizeInventoryList(list) {
@@ -759,7 +1051,10 @@
       portrait: portraitImg.hidden ? '' : portraitImg.src,
       fields,
       markers,
-      combatItems: combatItems.map((c) => ({ ...c })),
+      combatItems: combatItems.map((c) => ({
+        ...c,
+        extraDamages: Array.isArray(c.extraDamages) ? c.extraDamages.map((ed) => ({ ...ed })) : [],
+      })),
       inventoryItems: inventoryItems.map((i) => ({ ...i })),
     };
   }
@@ -832,6 +1127,9 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(collectData()));
     } catch (err) {
       console.warn('Não foi possível salvar no localStorage:', err);
+      if (err && err.name === 'QuotaExceededError') {
+        alert('Limite de armazenamento local atingido. Tente remover ou usar imagens menores.');
+      }
     }
   }
 

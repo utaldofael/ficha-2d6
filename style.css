@@ -747,7 +747,8 @@ textarea:focus {
 }
 
 .form-field input,
-.form-field select {
+.form-field select,
+.form-field textarea {
   background: var(--panel-bg);
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -755,6 +756,11 @@ textarea:focus {
   font-size: 13px;
   width: 100%;
   min-width: 0;
+}
+
+.form-field textarea {
+  resize: vertical;
+  min-height: 68px;
 }
 
 .form-field select.atb-select {
@@ -766,7 +772,8 @@ textarea:focus {
 }
 
 .form-field input:focus,
-.form-field select:focus {
+.form-field select:focus,
+.form-field textarea:focus {
   border-color: var(--accent);
   background: var(--panel-bg);
 }
@@ -811,6 +818,126 @@ textarea:focus {
 
 .btn-secondary:hover {
   border-color: var(--accent);
+}
+
+.btn-danger-outline {
+  border-color: #991b1b;
+  color: #f87171;
+}
+
+.btn-danger-outline:hover {
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+/* Subseções do formulário (Dano extra, Imagem, Anotações) */
+.form-subsection {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.form-subsection-header {
+  margin-bottom: 8px;
+}
+
+.form-subsection-title {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+}
+
+.extra-damages-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.extra-damage-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: end;
+  background: var(--panel-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+}
+
+.btn-remove-extra {
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+
+.btn-add-extra {
+  font-size: 11px;
+  padding: 5px 10px;
+}
+
+.combat-image-control {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.combat-image-preview-box {
+  width: 110px;
+  height: 110px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel-bg);
+  overflow: hidden;
+}
+
+.combat-image-preview-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.combat-image-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.form-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.combat-card-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.card-details {
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+}
+
+.card-details summary {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+  margin-bottom: 6px;
+}
+
+.card-details summary:hover {
+  color: var(--ink);
+}
+
+.combat-details-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .dynamic-cards-list {
@@ -1019,8 +1146,14 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 
-  .inventory-meta-grid {
+  .inventory-meta-grid,
+  .combat-form-grid,
+  .combat-details-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .extra-damage-row {
+    grid-template-columns: 1fr;
   }
 
   .card-header {

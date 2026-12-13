@@ -277,44 +277,102 @@
         <!-- ABA 1: COMBATE -->
         <div class="tab-pane active" id="tab-combate">
           <h3 class="print-only-title">COMBATE</h3>
-            <div class="section-actions no-print">
-              <button type="button" class="btn-add-record" id="btn-new-combat">+ Novo Ataque</button>
+          <div class="section-actions no-print">
+            <button type="button" class="btn-add-record" id="btn-new-combat">+ Novo Ataque</button>
+          </div>
+
+          <form class="inline-record-form no-print" id="combat-form" hidden>
+            <div class="inline-form-header">
+              <strong id="combat-form-title">Novo Ataque</strong>
             </div>
 
-            <form class="inline-record-form no-print" id="combat-form" hidden>
-              <div class="inline-form-header">
-                <strong id="combat-form-title">Novo Ataque</strong>
+            <div class="inline-form-grid combat-form-grid">
+              <div class="form-field form-field-full">
+                <label for="combat-form-name">Nome *</label>
+                <input type="text" id="combat-form-name" placeholder="Ex.: Pistola 9mm, Espada Longa" required>
               </div>
-              <div class="inline-form-grid combat-form-grid">
-                <div class="form-field form-field-full">
-                  <label for="combat-form-name">Perícia / Arma / Ataque</label>
-                  <input type="text" id="combat-form-name" placeholder="Ex.: Pistola 9mm, Espada Longa, Briga" required>
-                </div>
-                <div class="form-field">
-                  <label for="combat-form-atb">ATB</label>
-                  <select id="combat-form-atb" class="atb-select"></select>
-                </div>
-                <div class="form-field">
-                  <label for="combat-form-pts">Pts</label>
-                  <input type="number" id="combat-form-pts" placeholder="0">
-                </div>
-                <div class="form-field">
-                  <label for="combat-form-val">VALOR</label>
-                  <input type="number" id="combat-form-val" readonly tabindex="-1">
-                </div>
-                <div class="form-field form-field-full">
-                  <label for="combat-form-details">Dano Básico / Cargas / Tiros / Detalhes</label>
-                  <input type="text" id="combat-form-details" placeholder="Ex.: 2d6+1 | 15 tiros | Alcance médio">
-                </div>
+              <div class="form-field">
+                <label for="combat-form-damage">Dano *</label>
+                <input type="text" id="combat-form-damage" placeholder="Ex.: 2d6+1" required>
               </div>
-              <div class="inline-form-actions">
-                <button type="button" class="btn-secondary" id="combat-form-cancel">Cancelar</button>
-                <button type="submit" class="btn-primary" id="combat-form-save">Salvar</button>
+              <div class="form-field">
+                <label for="combat-form-crit">Crítico *</label>
+                <input type="text" id="combat-form-crit" placeholder="Ex.: 12" required>
               </div>
-            </form>
+              <div class="form-field">
+                <label for="combat-form-mult">Multiplicador *</label>
+                <input type="text" id="combat-form-mult" placeholder="Ex.: x2" required>
+              </div>
+              <div class="form-field">
+                <label for="combat-form-bonus">Ataque Bônus</label>
+                <input type="text" id="combat-form-bonus" placeholder="Ex.: +2">
+              </div>
+              <div class="form-field">
+                <label for="combat-form-damage-type">Tipo de Dano *</label>
+                <select id="combat-form-damage-type" required>
+                  <option value="Balístico">Balístico</option>
+                  <option value="Cortante">Cortante</option>
+                  <option value="Perfurante">Perfurante</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="combat-form-range">Alcance</label>
+                <input type="text" id="combat-form-range" placeholder="Ex.: Corpo a corpo, 15m">
+              </div>
+              <div class="form-field">
+                <label for="combat-form-skill">Perícia</label>
+                <input type="text" id="combat-form-skill" list="combat-skills-datalist" placeholder="Ex.: Armas de Fogo">
+                <datalist id="combat-skills-datalist"></datalist>
+              </div>
+              <div class="form-field">
+                <label for="combat-form-damage-attr">Atributo Dano</label>
+                <select id="combat-form-damage-attr" class="atb-select"></select>
+              </div>
+            </div>
 
-            <div class="dynamic-cards-list" id="combat-list"></div>
-          </div>
+            <!-- Dano extra -->
+            <div class="form-subsection">
+              <div class="form-subsection-header">
+                <span class="form-subsection-title">Dano extra</span>
+              </div>
+              <div class="extra-damages-list" id="combat-extra-damages-list"></div>
+              <button type="button" class="btn-secondary btn-add-extra" id="btn-add-extra-damage">+ Adicionar dano</button>
+            </div>
+
+            <!-- Imagem do ataque -->
+            <div class="form-subsection">
+              <div class="form-subsection-header">
+                <span class="form-subsection-title">Imagem</span>
+              </div>
+              <div class="combat-image-control">
+                <div class="combat-image-preview-box" id="combat-image-preview-box" hidden>
+                  <img id="combat-image-preview" alt="Prévia da imagem do ataque">
+                </div>
+                <div class="combat-image-buttons">
+                  <button type="button" class="btn-secondary" id="btn-combat-select-image">Selecionar imagem</button>
+                  <button type="button" class="btn-secondary btn-danger-outline" id="btn-combat-remove-image" hidden>Remover imagem</button>
+                  <input type="file" id="combat-form-image" accept="image/*" hidden>
+                </div>
+                <span class="form-hint" id="combat-image-hint">A imagem é redimensionada automaticamente para economizar espaço.</span>
+              </div>
+            </div>
+
+            <!-- Anotações -->
+            <div class="form-subsection">
+              <div class="form-field form-field-full">
+                <label for="combat-form-notes">Anotações</label>
+                <textarea id="combat-form-notes" rows="3" placeholder="Cargas, tiros, efeitos especiais, observações..."></textarea>
+              </div>
+            </div>
+
+            <div class="inline-form-actions">
+              <button type="button" class="btn-secondary" id="combat-form-cancel">Cancelar</button>
+              <button type="submit" class="btn-primary" id="combat-form-save">Salvar ataque</button>
+            </div>
+          </form>
+
+          <div class="dynamic-cards-list" id="combat-list"></div>
+        </div>
 
           <!-- ABA 2: HABILIDADES, VANTAGENS E DESVANTAGENS -->
           <div class="tab-pane" id="tab-habilidades">
