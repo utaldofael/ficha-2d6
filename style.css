@@ -596,6 +596,17 @@ textarea:focus {
   font-weight: 700;
 }
 
+.pts-input {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.pts-input::-webkit-inner-spin-button,
+.pts-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
 /* Abas da direita */
 .tabs-nav {
   display: flex;
