@@ -580,6 +580,9 @@ textarea:focus {
   text-align: center;
   text-align-last: center;
   cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
 }
 
 .atb-select option {
