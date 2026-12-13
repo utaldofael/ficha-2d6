@@ -33,6 +33,9 @@
       </label>
     </div>
     <div class="toolbar-actions">
+      <span id="sync-status" class="sync-status" hidden></span>
+      <button type="button" id="btn-sheets" hidden title="Gerenciar suas fichas salvas na nuvem">Minhas Fichas</button>
+      <button type="button" id="btn-auth" class="btn-auth-primary" title="Entrar ou gerenciar conta">Entrar</button>
       <button type="button" id="btn-theme" title="Alternar entre tema claro e escuro">Tema Claro</button>
       <button type="button" id="btn-export" title="Baixar ficha em JSON">Exportar JSON</button>
       <button type="button" id="btn-import" title="Carregar ficha de um arquivo JSON">Importar JSON</button>
@@ -492,7 +495,116 @@
     <span class="fab-icon-close" hidden>&times;</span>
   </button>
 
+  <!-- Modal de Autenticação / Conta -->
+  <div class="modal-backdrop no-print" id="auth-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+      <div class="modal-header">
+        <h3 id="auth-modal-title">Conta na Nuvem</h3>
+        <button type="button" class="modal-close" id="btn-close-auth-modal" aria-label="Fechar">&times;</button>
+      </div>
+
+      <!-- Visão Deslogado -->
+      <div id="auth-logged-out-view">
+        <div class="modal-tabs">
+          <button type="button" class="modal-tab-btn active" data-auth-tab="login">Entrar</button>
+          <button type="button" class="modal-tab-btn" data-auth-tab="signup">Criar Conta</button>
+          <button type="button" class="modal-tab-btn" data-auth-tab="reset">Recuperar Senha</button>
+        </div>
+
+        <p class="modal-feedback" id="auth-feedback" hidden></p>
+
+        <!-- Login -->
+        <form id="auth-login-form" class="modal-form">
+          <div class="form-field">
+            <label for="auth-login-email">E-mail</label>
+            <input type="email" id="auth-login-email" required autocomplete="email" placeholder="seu@email.com">
+          </div>
+          <div class="form-field">
+            <label for="auth-login-password">Senha</label>
+            <input type="password" id="auth-login-password" required autocomplete="current-password" placeholder="Sua senha">
+          </div>
+          <div class="modal-form-actions">
+            <button type="submit" class="btn-primary">Entrar</button>
+          </div>
+        </form>
+
+        <!-- Cadastro -->
+        <form id="auth-signup-form" class="modal-form" hidden>
+          <div class="form-field">
+            <label for="auth-signup-name">Nome de exibição (opcional)</label>
+            <input type="text" id="auth-signup-name" autocomplete="name" placeholder="Seu nome ou apelido">
+          </div>
+          <div class="form-field">
+            <label for="auth-signup-email">E-mail</label>
+            <input type="email" id="auth-signup-email" required autocomplete="email" placeholder="seu@email.com">
+          </div>
+          <div class="form-field">
+            <label for="auth-signup-password">Senha (mínimo 6 caracteres)</label>
+            <input type="password" id="auth-signup-password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha">
+          </div>
+          <div class="modal-form-actions">
+            <button type="submit" class="btn-primary">Criar Conta</button>
+          </div>
+        </form>
+
+        <!-- Recuperar Senha -->
+        <form id="auth-reset-form" class="modal-form" hidden>
+          <p class="form-hint">Informe seu e-mail cadastrado para receber o link de redefinição de senha.</p>
+          <div class="form-field">
+            <label for="auth-reset-email">E-mail</label>
+            <input type="email" id="auth-reset-email" required autocomplete="email" placeholder="seu@email.com">
+          </div>
+          <div class="modal-form-actions">
+            <button type="submit" class="btn-primary">Enviar link de recuperação</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Visão Logado -->
+      <div id="auth-logged-in-view" hidden>
+        <div class="account-summary">
+          <span class="account-label">Conectado como</span>
+          <strong id="account-email"></strong>
+        </div>
+
+        <p class="modal-feedback" id="account-feedback" hidden></p>
+
+        <form id="auth-update-password-form" class="modal-form">
+          <div class="form-field">
+            <label for="auth-new-password">Alterar senha (mínimo 6 caracteres)</label>
+            <input type="password" id="auth-new-password" minlength="6" required autocomplete="new-password" placeholder="Nova senha">
+          </div>
+          <div class="modal-form-actions">
+            <button type="submit" class="btn-secondary">Atualizar senha</button>
+          </div>
+        </form>
+
+        <div class="modal-footer-actions">
+          <button type="button" class="btn-secondary btn-danger-outline" id="btn-logout">Sair da conta</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Gerenciamento de Fichas -->
+  <div class="modal-backdrop no-print" id="sheets-modal" hidden>
+    <div class="modal-dialog modal-dialog-wide" role="dialog" aria-modal="true" aria-labelledby="sheets-modal-title">
+      <div class="modal-header">
+        <h3 id="sheets-modal-title">Minhas Fichas</h3>
+        <button type="button" class="modal-close" id="btn-close-sheets-modal" aria-label="Fechar">&times;</button>
+      </div>
+      <div class="sheets-toolbar">
+        <button type="button" class="btn-primary" id="btn-create-sheet">+ Nova Ficha</button>
+        <button type="button" class="btn-secondary" id="btn-duplicate-sheet">Duplicar Ficha Atual</button>
+      </div>
+      <p class="modal-feedback" id="sheets-feedback" hidden></p>
+      <div class="sheets-list" id="sheets-list"></div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="script.js"></script>
+  <script src="supabase-sync.js"></script>
 </body>
 
 </html>

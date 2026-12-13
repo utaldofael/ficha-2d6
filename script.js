@@ -922,15 +922,16 @@
     portraitInput.click();
   });
 
-  portraitInput.addEventListener('change', () => {
+  portraitInput.addEventListener('change', async () => {
     const file = portraitInput.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPortrait(reader.result);
+    try {
+      const dataUrl = await compressImageFile(file, 480, 0.8);
+      setPortrait(dataUrl);
       saveSheet();
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      alert(err.message || 'Não foi possível carregar a imagem do retrato.');
+    }
     portraitInput.value = '';
   });
 
@@ -1201,9 +1202,15 @@
     return { migrated };
   }
 
-  function saveSheet() {
+  let cloudSaveListener = null;
+
+  function saveSheet(options = {}) {
+    const skipCloud = Boolean(options && options.skipCloud);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(collectData()));
+      if (!skipCloud && typeof cloudSaveListener === 'function') {
+        cloudSaveListener();
+      }
       return true;
     } catch (err) {
       console.warn('Não foi possível salvar no localStorage:', err);
@@ -1214,6 +1221,31 @@
       }
       return false;
     }
+  }
+
+  function resetSheetUI() {
+    document.querySelectorAll('[data-save]').forEach((el) => {
+      if (el.tagName === 'SELECT') el.selectedIndex = 0;
+      else if (el.dataset.attr) el.value = el.dataset.attr === 'POD' ? '0' : '1';
+      else el.value = '';
+    });
+    if (campaignModeEl) campaignModeEl.selectedIndex = 0;
+    if (peModeEl) peModeEl.selectedIndex = 0;
+    pvTotalEl.dataset.manualOverride = 'false';
+    pvMortoEl.dataset.manualOverride = 'false';
+    peTotalEl.dataset.manualOverride = 'false';
+    document.querySelectorAll('.markers-row button').forEach((b) => {
+      b.setAttribute('aria-pressed', 'false');
+    });
+    combatItems = [];
+    inventoryItems = [];
+    closeCombatForm();
+    closeInventoryForm();
+    setPortrait('');
+    updateVitals();
+    updateAllCalcRows();
+    renderInventoryList();
+    updateInventorySummary();
   }
 
   function loadSheet() {
@@ -1278,28 +1310,8 @@
   });
 
   document.getElementById('btn-clear').addEventListener('click', () => {
-    if (!confirm('Deseja limpar todos os campos da ficha?')) return;
-    localStorage.removeItem(STORAGE_KEY);
-    document.querySelectorAll('[data-save]').forEach((el) => {
-      if (el.tagName === 'SELECT') el.selectedIndex = 0;
-      else if (el.dataset.attr) el.value = el.dataset.attr === 'POD' ? '0' : '1';
-      else el.value = '';
-    });
-    pvTotalEl.dataset.manualOverride = 'false';
-    pvMortoEl.dataset.manualOverride = 'false';
-    peTotalEl.dataset.manualOverride = 'false';
-    document.querySelectorAll('.markers-row button').forEach((b) => {
-      b.setAttribute('aria-pressed', 'false');
-    });
-    combatItems = [];
-    inventoryItems = [];
-    closeCombatForm();
-    closeInventoryForm();
-    setPortrait('');
-    updateVitals();
-    updateAllCalcRows();
-    renderInventoryList();
-    updateInventorySummary();
+    if (!confirm('Deseja limpar todos os campos da ficha atual?')) return;
+    resetSheetUI();
     saveSheet();
   });
 
@@ -1454,6 +1466,20 @@
       });
     }
   }
+
+  // ---------- Ponte segura para integração em nuvem (Supabase) ----------
+  window.Ficha2d6Bridge = {
+    STORAGE_KEY,
+    collectData,
+    applyData,
+    resetSheetUI,
+    saveLocalOnly: () => saveSheet({ skipCloud: true }),
+    loadLocal: loadSheet,
+    getSheetName: () => (document.getElementById('nome')?.value || '').trim() || 'Nova Ficha',
+    setCloudSaveListener: (fn) => {
+      cloudSaveListener = typeof fn === 'function' ? fn : null;
+    },
+  };
 
   // ---------- Inicialização ----------
   initTheme();
