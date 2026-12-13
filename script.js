@@ -48,10 +48,12 @@
       tr.dataset.calcRow = rowId;
 
       const tdName = document.createElement('td');
-      const inpName = document.createElement('input');
-      inpName.type = 'text';
+      const inpName = document.createElement('textarea');
+      inpName.rows = 1;
+      inpName.className = 'skill-name-input';
       inpName.id = `${rowId}-name`;
       inpName.dataset.save = '';
+      inpName.addEventListener('input', () => autoResizeTextarea(inpName));
       tdName.appendChild(inpName);
 
       const tdAtb = document.createElement('td');
@@ -97,10 +99,12 @@
       tr.dataset.calcRow = rowId;
 
       const tdName = document.createElement('td');
-      const inpName = document.createElement('input');
-      inpName.type = 'text';
+      const inpName = document.createElement('textarea');
+      inpName.rows = 1;
+      inpName.className = 'skill-name-input';
       inpName.id = `${rowId}-name`;
       inpName.dataset.save = '';
+      inpName.addEventListener('input', () => autoResizeTextarea(inpName));
       tdName.appendChild(inpName);
 
       const tdAtb = document.createElement('td');
@@ -175,6 +179,16 @@
     const isOver = total > maxPeso;
     statusEl.textContent = isOver ? 'Pesado' : 'Leve';
     statusEl.className = `status-badge ${isOver ? 'status-pesado' : 'status-leve'}`;
+  }
+
+  function autoResizeTextarea(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }
+
+  function resizeAllSkillNames() {
+    document.querySelectorAll('.skill-name-input').forEach(autoResizeTextarea);
   }
 
   // ---------- Leitura de Atributos ----------
@@ -385,6 +399,7 @@
     updateVitals();
     updateAllCalcRows();
     updateInventorySummary();
+    resizeAllSkillNames();
   }
 
   function saveSheet() {

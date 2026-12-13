@@ -522,7 +522,7 @@ textarea:focus {
   font-size: 10px;
   font-weight: 700;
   color: var(--muted);
-  text-align: left;
+  text-align: center;
   padding: 4px;
   border-bottom: 1px solid var(--border);
 }
@@ -532,20 +532,31 @@ textarea:focus {
 .inventory-table td {
   padding: 3px 4px;
   border-bottom: 1px solid var(--border);
+  text-align: center;
 }
 
 .col-atb {
-  width: 52px;
+  width: 46px;
 }
 
 .col-pts {
-  width: 38px;
+  width: 34px;
   text-align: center !important;
 }
 
 .col-val {
-  width: 44px;
+  width: 40px;
   text-align: center !important;
+}
+
+.skill-name-input {
+  resize: none;
+  overflow: hidden;
+  line-height: 1.25;
+  padding: 2px 0;
+  font-size: 12px;
+  text-align: left;
+  display: block;
 }
 
 .atb-select {
@@ -554,6 +565,8 @@ textarea:focus {
   background: transparent;
   font-size: 11px;
   font-weight: 700;
+  text-align: center;
+  text-align-last: center;
   cursor: pointer;
 }
 
@@ -695,15 +708,23 @@ textarea:focus {
   font-size: 11px;
   font-weight: 700;
   color: var(--muted);
+  text-align: center;
+  display: block;
 }
 
 .extra-box textarea {
   resize: vertical;
-  flex: 1;
+  min-height: 76px;
+}
+
+.notes-right {
+  display: flex;
+  flex-direction: column;
 }
 
 .notes-right textarea {
   min-height: 360px;
+  resize: vertical;
 }
 
 /* Navegação Mobile */
