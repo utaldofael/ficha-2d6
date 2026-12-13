@@ -749,17 +749,12 @@ textarea:focus {
 }
 
 /* Responsividade */
-@media (max-width: 1120px) {
-  .sheet-columns {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 768px) {
   body {
     padding: 8px 8px 76px;
   }
 
+  .sheet-columns,
   .header-fields,
   .skills-columns,
   .notes-section,
