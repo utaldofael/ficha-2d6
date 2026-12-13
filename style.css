@@ -559,7 +559,8 @@ textarea:focus {
   text-align: center !important;
 }
 
-.skill-name-input {
+.skill-name-input,
+.skill-name {
   resize: none;
   overflow: hidden;
   line-height: 1.25;
@@ -567,6 +568,10 @@ textarea:focus {
   font-size: 12px;
   text-align: left;
   display: block;
+}
+
+.skill-name {
+  overflow-wrap: anywhere;
 }
 
 .atb-select {

@@ -5,7 +5,32 @@
   const COMBAT_ROWS = 5;
   const COMBAT_EXPANDED_ROWS = 20;
   const INVENTORY_ROWS = 20;
-  const SKILL_ROWS_PER_COL = 16;
+  const SKILL_NAMES = [
+    'Armas Brancas',
+    'Armas de Fogo',
+    'Atletismo',
+    'Briga / Luta',
+    'Ciências / História',
+    'Esquiva / Acrobacia',
+    'Investigação',
+    'Medicina',
+    'Tecnologia',
+    'Percepção',
+    'Furtividade',
+    'Sobrevivência',
+    'Arrombamento',
+    'Pilotagem',
+    'Intimidação',
+    'Diplomacia',
+    'Enganação',
+    'Intuição',
+    'Vontade',
+  ];
+  const LEGACY_SKILL_ROW_IDS = [
+    ...Array.from({ length: 16 }, (_, i) => `skill-l-${i}`),
+    ...Array.from({ length: 16 }, (_, i) => `skill-r-${i}`),
+  ];
+  const SKILLS_PER_COLUMN = Math.ceil(SKILL_NAMES.length / 2);
 
   // Elementos principais
   const campaignModeEl = document.getElementById('campaign-mode');
@@ -90,22 +115,19 @@
     }
   }
 
-  function buildSkillRows(tbodyId, prefix) {
+  function buildSkillRows(tbodyId, skillNames, rowIds) {
     const tbody = document.getElementById(tbodyId);
     tbody.innerHTML = '';
-    for (let i = 0; i < SKILL_ROWS_PER_COL; i++) {
-      const rowId = `${prefix}-${i}`;
+    skillNames.forEach((name, i) => {
+      const rowId = rowIds[i];
       const tr = document.createElement('tr');
       tr.dataset.calcRow = rowId;
 
       const tdName = document.createElement('td');
-      const inpName = document.createElement('textarea');
-      inpName.rows = 1;
-      inpName.className = 'skill-name-input';
-      inpName.id = `${rowId}-name`;
-      inpName.dataset.save = '';
-      inpName.addEventListener('input', () => autoResizeTextarea(inpName));
-      tdName.appendChild(inpName);
+      const skillName = document.createElement('span');
+      skillName.className = 'skill-name';
+      skillName.textContent = name;
+      tdName.appendChild(skillName);
 
       const tdAtb = document.createElement('td');
       const selAtb = createAtbSelect(rowId);
@@ -131,7 +153,7 @@
 
       tr.append(tdName, tdAtb, tdPts, tdVal);
       tbody.appendChild(tr);
-    }
+    });
   }
 
   function buildInventoryRows() {
@@ -644,8 +666,17 @@
   setupTabsAndSteps();
   buildCombatRows('combat-expanded-tbody', 'combat-exp', COMBAT_EXPANDED_ROWS);
   buildInventoryRows();
-  buildSkillRows('skills-tbody-left', 'skill-l');
-  buildSkillRows('skills-tbody-right', 'skill-r');
+  const skillSplitIndex = SKILLS_PER_COLUMN;
+  buildSkillRows(
+    'skills-tbody-left',
+    SKILL_NAMES.slice(0, skillSplitIndex),
+    LEGACY_SKILL_ROW_IDS.slice(0, skillSplitIndex)
+  );
+  buildSkillRows(
+    'skills-tbody-right',
+    SKILL_NAMES.slice(skillSplitIndex),
+    LEGACY_SKILL_ROW_IDS.slice(skillSplitIndex, SKILL_NAMES.length)
+  );
   setupMarkers();
   bindEvents();
   loadSheet();
