@@ -733,6 +733,7 @@
           return;
         }
 
+        const previousInventoryItems = inventoryItems;
         if (editingInventoryId) {
           inventoryItems = inventoryItems.map((rec) =>
             rec.id === editingInventoryId ? { ...rec, item, qtd, peso, dur, val } : rec
@@ -746,6 +747,23 @@
             dur,
             val,
           });
+          const usedIds = new Set(inventoryItems.map((rec) => rec.id));
+          inventoryItems = [
+            ...inventoryItems,
+            {
+              id: generateUniqueId('inv', usedIds),
+              item,
+              qtd,
+              peso,
+              dur,
+              val,
+            },
+          ];
+        }
+
+        if (!saveSheet()) {
+          inventoryItems = previousInventoryItems;
+          return;
         }
 
         closeInventoryForm();
@@ -1025,12 +1043,12 @@
         const rawNotes = String(entry.notes ?? '').trim();
         const extraDamages = Array.isArray(entry.extraDamages)
           ? entry.extraDamages
-              .filter((ed) => ed && typeof ed === 'object')
-              .map((ed) => ({
-                damage: String(ed.damage ?? '').trim(),
-                type: EXTRA_DAMAGE_TYPES.includes(ed.type) ? ed.type : EXTRA_DAMAGE_TYPES[0],
-              }))
-              .filter((ed) => ed.damage)
+            .filter((ed) => ed && typeof ed === 'object')
+            .map((ed) => ({
+              damage: String(ed.damage ?? '').trim(),
+              type: EXTRA_DAMAGE_TYPES.includes(ed.type) ? ed.type : EXTRA_DAMAGE_TYPES[0],
+            }))
+            .filter((ed) => ed.damage)
           : [];
 
         const rawId = typeof entry.id === 'string' ? entry.id.trim() : '';
