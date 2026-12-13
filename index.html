@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ficha de Personagem — Sistema +2d6</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Barra superior de ações -->
+  <header class="toolbar no-print">
+    <div class="toolbar-left">
+      <div class="brand-badge">
+        <span class="brand-sys">SISTEMA</span>
+        <span class="brand-2d6">+2D6</span>
+      </div>
+      <label class="campaign-mode-label" title="Define o cálculo automático de PVs Totais e Limite de Morte">
+        Estilo:
+        <select id="campaign-mode">
+          <option value="realistic">Realista (10 + CON + FOR)</option>
+          <option value="heroic">Heroico (20 + CON + FOR)</option>
+        </select>
+      </label>
+      <label class="campaign-mode-label" title="Define o cálculo base de PEs Totais">
+        PEs:
+        <select id="pe-mode">
+          <option value="10">Baixo Poder (POD + 10)</option>
+          <option value="20">Médio Poder (POD + 20)</option>
+          <option value="30">Alto Poder (POD + 30)</option>
+        </select>
+      </label>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" id="btn-theme" title="Alternar entre tema claro e escuro">Tema Claro</button>
+      <button type="button" id="btn-export" title="Baixar ficha em JSON">Exportar JSON</button>
+      <button type="button" id="btn-import" title="Carregar ficha de um arquivo JSON">Importar JSON</button>
+      <input type="file" id="import-file" accept="application/json" hidden>
+      <button type="button" id="btn-print" title="Imprimir ou Salvar como PDF">Imprimir / PDF</button>
+      <button type="button" id="btn-clear" class="btn-danger" title="Limpar todos os campos">Limpar</button>
+    </div>
+  </header>
+
+  <main class="sheet" id="character-sheet">
+    <!-- CABEÇALHO DO PERSONAGEM -->
+    <section class="sheet-header">
+      <div class="portrait-box" id="portrait-box" title="Clique para adicionar uma imagem">
+        <img id="portrait-img" alt="Retrato do personagem" hidden>
+        <div class="portrait-placeholder" id="portrait-placeholder">
+          <span>+</span>
+        </div>
+        <button type="button" id="btn-remove-portrait" class="remove-portrait no-print" title="Remover imagem" hidden>&times;</button>
+        <input type="file" id="portrait-input" accept="image/*" hidden>
+      </div>
+
+      <div class="header-fields">
+        <div class="header-line">
+          <label for="nome">PERSONAGEM</label>
+          <input type="text" id="nome" placeholder="Nome do personagem" data-save>
+        </div>
+        <div class="header-line">
+          <label for="jogador">JOGADOR</label>
+          <input type="text" id="jogador" placeholder="Seu nome" data-save>
+        </div>
+        <div class="header-line header-line-full">
+          <label for="aparencia">APARÊNCIA E PERSONALIDADE</label>
+          <input type="text" id="aparencia" placeholder="Resumo rápido" data-save>
+        </div>
+      </div>
+    </section>
+
+    <!-- GRID PRINCIPAL DE 3 COLUNAS -->
+    <div class="sheet-columns">
+      <!-- COLUNA ESQUERDA: Atributos, Barras Vitais, Armadura e Pontos -->
+      <section class="col-left">
+        <div class="panel">
+          <h2 class="panel-title">ATRIBUTOS</h2>
+          <div class="attrs-grid">
+            <div class="attr-card">
+              <span class="attr-abbr">FOR</span>
+              <input type="number" id="attr-FOR" class="attr-input" value="1" data-attr="FOR" data-save>
+              <span class="attr-name">Força</span>
+            </div>
+            <div class="attr-card">
+              <span class="attr-abbr">DES</span>
+              <input type="number" id="attr-DES" class="attr-input" value="1" data-attr="DES" data-save>
+              <span class="attr-name">Destreza</span>
+            </div>
+            <div class="attr-card">
+              <span class="attr-abbr">CON</span>
+              <input type="number" id="attr-CON" class="attr-input" value="1" data-attr="CON" data-save>
+              <span class="attr-name">Constituição</span>
+            </div>
+            <div class="attr-card">
+              <span class="attr-abbr">INT</span>
+              <input type="number" id="attr-INT" class="attr-input" value="1" data-attr="INT" data-save>
+              <span class="attr-name">Inteligência</span>
+            </div>
+            <div class="attr-card">
+              <span class="attr-abbr">SAB</span>
+              <input type="number" id="attr-SAB" class="attr-input" value="1" data-attr="SAB" data-save>
+              <span class="attr-name">Sabedoria</span>
+            </div>
+            <div class="attr-card">
+              <span class="attr-abbr">CAR</span>
+              <input type="number" id="attr-CAR" class="attr-input" value="1" data-attr="CAR" data-save>
+              <span class="attr-name">Carisma</span>
+            </div>
+            <div class="attr-card attr-card-poder">
+              <span class="attr-abbr">POD</span>
+              <input type="number" id="attr-POD" class="attr-input" value="0" data-attr="POD" data-save>
+              <span class="attr-name">Poder</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Barras de Vida e Energia -->
+        <div class="panel vitals-panel">
+          <div class="vital-block">
+            <div class="vital-label-row">
+              <span>VIDA (PVs)</span>
+            </div>
+            <div class="vital-bar vital-bar-pv">
+              <div class="vital-bar-fill" id="pv-bar-fill"></div>
+              <button type="button" class="bar-step no-print" data-step-target="pv-atual" data-step="-5" title="-5 PVs">&laquo;</button>
+              <button type="button" class="bar-step no-print" data-step-target="pv-atual" data-step="-1" title="-1 PV">&lsaquo;</button>
+              <div class="bar-values">
+                <input type="number" id="pv-atual" data-save aria-label="PVs Atuais">
+                <span>/</span>
+                <input type="number" id="pv-total" data-manual-override="false" data-save aria-label="PVs Totais">
+              </div>
+              <button type="button" class="bar-step no-print" data-step-target="pv-atual" data-step="1" title="+1 PV">&rsaquo;</button>
+              <button type="button" class="bar-step no-print" data-step-target="pv-atual" data-step="5" title="+5 PVs">&raquo;</button>
+            </div>
+            <div class="pv-thresholds">
+              <div>
+                <label for="pv-half">1/2 PVs (Ferido -2)</label>
+                <input type="number" id="pv-half" readonly>
+              </div>
+              <div>
+                <label for="pv-quarter">1/4 PVs (Aleijado -4)</label>
+                <input type="number" id="pv-quarter" readonly>
+              </div>
+              <div>
+                <label for="pv-morto">Morto</label>
+                <input type="number" id="pv-morto" data-manual-override="false" data-save>
+              </div>
+            </div>
+          </div>
+
+          <div class="vital-block">
+            <div class="vital-label-row">
+              <span>ENERGIA (PEs)</span>
+            </div>
+            <div class="vital-bar vital-bar-pe">
+              <div class="vital-bar-fill" id="pe-bar-fill"></div>
+              <button type="button" class="bar-step no-print" data-step-target="pe-atual" data-step="-5" title="-5 PEs">&laquo;</button>
+              <button type="button" class="bar-step no-print" data-step-target="pe-atual" data-step="-1" title="-1 PE">&lsaquo;</button>
+              <div class="bar-values">
+                <input type="number" id="pe-atual" data-save aria-label="PEs Atuais">
+                <span>/</span>
+                <input type="number" id="pe-total" data-manual-override="false" data-save aria-label="PEs Totais">
+              </div>
+              <button type="button" class="bar-step no-print" data-step-target="pe-atual" data-step="1" title="+1 PE">&rsaquo;</button>
+              <button type="button" class="bar-step no-print" data-step-target="pe-atual" data-step="5" title="+5 PEs">&raquo;</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Armadura e Pontos -->
+        <div class="panel defense-panel">
+          <div class="armor-row">
+            <div class="shield-badge">
+              <input type="text" id="armadura-rd" value="0" data-save aria-label="Redução de Dano">
+            </div>
+            <div class="armor-info">
+              <strong>ARMADURA</strong>
+              <span>Redução de Dano (RD)</span>
+            </div>
+          </div>
+
+          <div class="points-grid">
+            <div class="points-box">
+              <span class="points-title">PONTOS NARRATIVOS</span>
+              <span class="points-sub">Recebidos</span>
+              <div class="markers-row" data-marker-group="narrativos-recebidos">
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto Narrativo Recebido 1"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto Narrativo Recebido 2"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto Narrativo Recebido 3"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto Narrativo Recebido 4"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto Narrativo Recebido 5"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto Narrativo Recebido 6"></button>
+              </div>
+              <span class="points-sub">Gastos</span>
+              <div class="markers-row" data-marker-group="narrativos-gastos">
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto Narrativo Gasto 1"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto Narrativo Gasto 2"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto Narrativo Gasto 3"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto Narrativo Gasto 4"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto Narrativo Gasto 5"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto Narrativo Gasto 6"></button>
+              </div>
+            </div>
+
+            <div class="points-box">
+              <span class="points-title">PONTOS DE AÇÃO</span>
+              <span class="points-sub">Da Aventura</span>
+              <div class="markers-row" data-marker-group="acao-aventura">
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto de Ação 1"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto de Ação 2"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto de Ação 3"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto de Ação 4"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto de Ação 5"></button>
+                <button type="button" class="marker-circle" aria-pressed="false" title="Ponto de Ação 6"></button>
+              </div>
+              <span class="points-sub">Gastos</span>
+              <div class="markers-row" data-marker-group="acao-gastos">
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto de Ação Gasto 1"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto de Ação Gasto 2"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto de Ação Gasto 3"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto de Ação Gasto 4"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto de Ação Gasto 5"></button>
+                <button type="button" class="marker-square" aria-pressed="false" title="Ponto de Ação Gasto 6"></button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- COLUNA CENTRAL: Perícias -->
+      <section class="col-center panel">
+        <h2 class="panel-title">PERÍCIAS</h2>
+        <div class="skills-columns">
+          <table class="skills-table">
+            <thead>
+              <tr>
+                <th class="col-skill-name">PERÍCIA</th>
+                <th class="col-atb">ATB</th>
+                <th class="col-pts">PTS</th>
+                <th class="col-val">VALOR</th>
+              </tr>
+            </thead>
+            <tbody id="skills-tbody-left"></tbody>
+          </table>
+
+          <table class="skills-table">
+            <thead>
+              <tr>
+                <th class="col-skill-name">PERÍCIA</th>
+                <th class="col-atb">ATB</th>
+                <th class="col-pts">PTS</th>
+                <th class="col-val">VALOR</th>
+              </tr>
+            </thead>
+            <tbody id="skills-tbody-right"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- COLUNA DIREITA: Abas (Combate, Habilidades, Inventário, Descrição) -->
+      <section class="col-right panel">
+        <nav class="tabs-nav no-print" aria-label="Seções da ficha">
+          <button type="button" class="tab-btn active" data-tab="tab-combate">COMBATE</button>
+          <button type="button" class="tab-btn" data-tab="tab-habilidades">HABILIDADES</button>
+          <button type="button" class="tab-btn" data-tab="tab-inventario">INVENTÁRIO</button>
+          <button type="button" class="tab-btn" data-tab="tab-descricao">DESCRIÇÃO</button>
+        </nav>
+
+        <!-- ABA 1: COMBATE -->
+        <div class="tab-pane active" id="tab-combate">
+          <h3 class="print-only-title">COMBATE</h3>
+          <div class="table-scroll">
+            <table class="combat-table" id="combat-expanded-table">
+              <thead>
+                <tr>
+                  <th class="col-combat-name">Perícia/Arma/Ataque</th>
+                  <th class="col-atb">ATB</th>
+                  <th class="col-pts">Pts</th>
+                  <th class="col-val">VALOR</th>
+                  <th class="col-details">Dano Básico/Cargas/Tiros/Detalhes</th>
+                </tr>
+              </thead>
+              <tbody id="combat-expanded-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ABA 2: HABILIDADES, VANTAGENS E DESVANTAGENS -->
+        <div class="tab-pane" id="tab-habilidades">
+          <h3 class="print-only-title">HABILIDADES E VANTAGENS</h3>
+          <div class="stack-boxes">
+            <div class="extra-box">
+              <label class="box-label" for="habilidades-especiais">HABILIDADES ESPECIAIS</label>
+              <textarea id="habilidades-especiais" rows="6" data-save></textarea>
+            </div>
+            <div class="extra-box">
+              <label class="box-label" for="vantagens-desvantagens">VANTAGENS E DESVANTAGENS</label>
+              <textarea id="vantagens-desvantagens" rows="14" data-save></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- ABA 3: INVENTÁRIO -->
+        <div class="tab-pane" id="tab-inventario">
+          <h3 class="print-only-title">INVENTÁRIO</h3>
+          <div class="inventory-summary-bar">
+            <div class="summary-pill">
+              <span>Peso Total</span>
+              <input type="text" id="inv-peso-total" readonly>
+            </div>
+            <div class="summary-pill">
+              <span>Peso Máximo (FOR × 5)</span>
+              <input type="number" id="inv-peso-max" step="0.1" value="5" readonly>
+            </div>
+            <div class="summary-pill">
+              <span>Status</span>
+              <span id="inv-status" class="status-badge status-leve">Leve</span>
+            </div>
+          </div>
+
+          <div class="table-scroll">
+            <table class="inventory-table" id="inventory-table">
+              <thead>
+                <tr>
+                  <th class="col-inv-qtd">Qtd</th>
+                  <th class="col-inv-item">Item</th>
+                  <th class="col-inv-peso">Peso(Kg)</th>
+                  <th class="col-inv-dur">Durabilidade</th>
+                  <th class="col-inv-val">Valor</th>
+                </tr>
+              </thead>
+              <tbody id="inventory-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ABA 4: DESCRIÇÃO E ANOTAÇÕES -->
+        <div class="tab-pane" id="tab-descricao">
+          <h3 class="print-only-title">DESCRIÇÃO E ANOTAÇÕES</h3>
+          <div class="notes-section">
+            <div class="notes-left">
+              <div class="extra-box">
+                <label class="box-label" for="nota-aparencia">Aparência</label>
+                <textarea id="nota-aparencia" rows="4" data-save></textarea>
+              </div>
+              <div class="extra-box">
+                <label class="box-label" for="nota-personalidade">Personalidade</label>
+                <textarea id="nota-personalidade" rows="4" data-save></textarea>
+              </div>
+              <div class="extra-box">
+                <label class="box-label" for="nota-historico">Histórico</label>
+                <textarea id="nota-historico" rows="4" data-save></textarea>
+              </div>
+              <div class="extra-box">
+                <label class="box-label" for="nota-objetivo">Objetivo</label>
+                <textarea id="nota-objetivo" rows="4" data-save></textarea>
+              </div>
+            </div>
+            <div class="notes-right extra-box">
+              <label class="box-label" for="nota-anotacoes">Anotações</label>
+              <textarea id="nota-anotacoes" data-save></textarea>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Navegação Mobile (botão flutuante + menu em grade) -->
+  <div class="mobile-nav-drawer no-print" id="mobile-nav-drawer" hidden>
+    <div class="mobile-nav-grid">
+      <button type="button" class="mobile-nav-btn active" data-mobile-section="info">INFORMAÇÕES</button>
+      <button type="button" class="mobile-nav-btn" data-mobile-section="descricao">DESCRIÇÃO</button>
+      <button type="button" class="mobile-nav-btn" data-mobile-section="atributos">ATRIBUTOS</button>
+      <button type="button" class="mobile-nav-btn" data-mobile-section="pericias">PERÍCIAS</button>
+      <button type="button" class="mobile-nav-btn" data-mobile-section="combate">COMBATE</button>
+      <button type="button" class="mobile-nav-btn" data-mobile-section="inventario">INVENTÁRIO</button>
+      <button type="button" class="mobile-nav-btn" data-mobile-section="habilidades">HABILIDADES</button>
+    </div>
+  </div>
+  <button type="button" class="mobile-nav-fab no-print" id="mobile-nav-fab" aria-label="Menu de seções" aria-expanded="false">
+    <span class="fab-icon-grid">&#9638;</span>
+    <span class="fab-icon-close" hidden>&times;</span>
+  </button>
+
+  <script src="script.js"></script>
+</body>
+</html>
