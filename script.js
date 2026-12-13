@@ -2,9 +2,6 @@
   const STORAGE_KEY = 'ficha_2d6_v1';
   const THEME_KEY = 'ficha_2d6_theme';
   const ATB_OPTIONS = ['', 'FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR', 'POD'];
-  const COMBAT_ROWS = 5;
-  const COMBAT_EXPANDED_ROWS = 20;
-  const INVENTORY_ROWS = 20;
   const SKILL_NAMES = [
     'Armas Brancas',
     'Armas de Fogo',
@@ -48,74 +45,46 @@
   const portraitInput = document.getElementById('portrait-input');
   const btnRemovePortrait = document.getElementById('btn-remove-portrait');
 
-  // ---------- Geração de linhas dinâmicas ----------
-  function createAtbSelect(rowId) {
-    const select = document.createElement('select');
-    select.className = 'atb-select';
-    select.dataset.rowId = rowId;
+  // Estado dinâmico de Combate e Inventário
+  let combatItems = [];
+  let inventoryItems = [];
+  let editingCombatId = null;
+  let editingInventoryId = null;
+
+  function generateRecordId(prefix) {
+    return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function populateAtbSelect(selectEl) {
+    if (!selectEl) return;
+    selectEl.innerHTML = '';
     ATB_OPTIONS.forEach((abbr) => {
       const opt = document.createElement('option');
       opt.value = abbr;
       opt.textContent = abbr || '—';
-      select.appendChild(opt);
+      selectEl.appendChild(opt);
     });
-    return select;
   }
 
-  function buildCombatRows(tbodyId = 'combat-tbody', prefix = 'combat', count = COMBAT_ROWS) {
-    const tbody = document.getElementById(tbodyId);
-    if (!tbody) return;
-    tbody.innerHTML = '';
-    for (let i = 0; i < count; i++) {
-      const rowId = `${prefix}-${i}`;
-      const tr = document.createElement('tr');
-      tr.dataset.calcRow = rowId;
+  function calcCombatValue(atb, ptsRaw) {
+    const atbStr = (atb || '').trim();
+    const ptsStr = String(ptsRaw ?? '').trim();
+    if (!atbStr && ptsStr === '') return '';
+    return getAttrValue(atbStr) + (Number(ptsStr) || 0);
+  }
 
-      const tdName = document.createElement('td');
-      const inpName = document.createElement('textarea');
-      inpName.rows = 1;
-      inpName.className = 'skill-name-input';
-      inpName.id = `${rowId}-name`;
-      inpName.dataset.save = '';
-      inpName.addEventListener('input', () => autoResizeTextarea(inpName));
-      tdName.appendChild(inpName);
-
-      const tdAtb = document.createElement('td');
-      const selAtb = createAtbSelect(rowId);
-      selAtb.id = `${rowId}-atb`;
-      selAtb.dataset.save = '';
-      tdAtb.appendChild(selAtb);
-
-      const tdPts = document.createElement('td');
-      const inpPts = document.createElement('input');
-      inpPts.type = 'number';
-      inpPts.className = 'pts-input';
-      inpPts.id = `${rowId}-pts`;
-      inpPts.dataset.save = '';
-      tdPts.appendChild(inpPts);
-
-      const tdVal = document.createElement('td');
-      const inpVal = document.createElement('input');
-      inpVal.type = 'number';
-      inpVal.className = 'val-input';
-      inpVal.id = `${rowId}-val`;
-      inpVal.readOnly = true;
-      tdVal.appendChild(inpVal);
-
-      const tdDet = document.createElement('td');
-      const inpDet = document.createElement('input');
-      inpDet.type = 'text';
-      inpDet.id = `${rowId}-details`;
-      inpDet.dataset.save = '';
-      tdDet.appendChild(inpDet);
-
-      tr.append(tdName, tdAtb, tdPts, tdVal, tdDet);
-      tbody.appendChild(tr);
-    }
+  // ---------- Geração de linhas de perícias ----------
+  function createAtbSelect(rowId) {
+    const select = document.createElement('select');
+    select.className = 'atb-select';
+    select.dataset.rowId = rowId;
+    populateAtbSelect(select);
+    return select;
   }
 
   function buildSkillRows(tbodyId, skillNames, rowIds) {
     const tbody = document.getElementById(tbodyId);
+    if (!tbody) return;
     tbody.innerHTML = '';
     skillNames.forEach((name, i) => {
       const rowId = rowIds[i];
@@ -155,26 +124,353 @@
     });
   }
 
-  function buildInventoryRows() {
-    const tbody = document.getElementById('inventory-tbody');
-    if (!tbody) return;
-    tbody.innerHTML = '';
-    const cols = ['qtd', 'item', 'peso', 'dur', 'val'];
-    for (let i = 0; i < INVENTORY_ROWS; i++) {
-      const tr = document.createElement('tr');
-      cols.forEach((col) => {
-        const td = document.createElement('td');
-        const inp = document.createElement('input');
-        inp.type = 'text';
-        inp.id = `inv-${i}-${col}`;
-        inp.dataset.save = '';
-        if (col === 'qtd' || col === 'peso') {
-          inp.dataset.invWeight = '';
-        }
-        td.appendChild(inp);
-        tr.appendChild(td);
+  // ---------- Combate Dinâmico (Formulário + Cartões) ----------
+  const combatFormEl = document.getElementById('combat-form');
+  const combatFormTitleEl = document.getElementById('combat-form-title');
+  const combatFormNameEl = document.getElementById('combat-form-name');
+  const combatFormAtbEl = document.getElementById('combat-form-atb');
+  const combatFormPtsEl = document.getElementById('combat-form-pts');
+  const combatFormValEl = document.getElementById('combat-form-val');
+  const combatFormDetailsEl = document.getElementById('combat-form-details');
+  const combatListEl = document.getElementById('combat-list');
+
+  function updateCombatFormVal() {
+    if (!combatFormValEl || !combatFormAtbEl || !combatFormPtsEl) return;
+    combatFormValEl.value = calcCombatValue(combatFormAtbEl.value, combatFormPtsEl.value);
+  }
+
+  function closeCombatForm() {
+    if (!combatFormEl) return;
+    editingCombatId = null;
+    combatFormEl.reset();
+    if (combatFormValEl) combatFormValEl.value = '';
+    combatFormEl.hidden = true;
+  }
+
+  function openCombatForm(record = null) {
+    if (!combatFormEl) return;
+    if (record) {
+      editingCombatId = record.id;
+      combatFormTitleEl.textContent = 'Editar Ataque';
+      combatFormNameEl.value = record.name || '';
+      combatFormAtbEl.value = record.atb || '';
+      combatFormPtsEl.value = record.pts ?? '';
+      combatFormDetailsEl.value = record.details || '';
+    } else {
+      editingCombatId = null;
+      combatFormTitleEl.textContent = 'Novo Ataque';
+      combatFormEl.reset();
+    }
+    updateCombatFormVal();
+    combatFormEl.hidden = false;
+    combatFormNameEl.focus();
+  }
+
+  function renderCombatList() {
+    if (!combatListEl) return;
+    combatListEl.innerHTML = '';
+
+    if (combatItems.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-list-msg';
+      empty.textContent = 'Nenhum ataque cadastrado.';
+      combatListEl.appendChild(empty);
+      return;
+    }
+
+    combatItems.forEach((item) => {
+      const card = document.createElement('article');
+      card.className = 'dynamic-card combat-card';
+      card.dataset.recordId = item.id;
+
+      const header = document.createElement('div');
+      header.className = 'card-header';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'card-title-wrap';
+
+      const title = document.createElement('h4');
+      title.className = 'card-title';
+      title.textContent = item.name || 'Ataque sem nome';
+      titleWrap.appendChild(title);
+
+      const calcVal = calcCombatValue(item.atb, item.pts);
+      if (calcVal !== '') {
+        const valBadge = document.createElement('span');
+        valBadge.className = 'card-value-badge';
+        valBadge.title = 'Valor Total (ATB + Pts)';
+        valBadge.textContent = `VALOR ${calcVal}`;
+        titleWrap.appendChild(valBadge);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'card-actions no-print';
+
+      const btnEdit = document.createElement('button');
+      btnEdit.type = 'button';
+      btnEdit.className = 'card-action-btn';
+      btnEdit.textContent = 'Editar';
+      btnEdit.addEventListener('click', () => openCombatForm(item));
+
+      const btnRemove = document.createElement('button');
+      btnRemove.type = 'button';
+      btnRemove.className = 'card-action-btn card-action-danger';
+      btnRemove.textContent = 'Remover';
+      btnRemove.addEventListener('click', () => {
+        if (editingCombatId === item.id) closeCombatForm();
+        combatItems = combatItems.filter((c) => c.id !== item.id);
+        renderCombatList();
+        saveSheet();
       });
-      tbody.appendChild(tr);
+
+      actions.append(btnEdit, btnRemove);
+      header.append(titleWrap, actions);
+
+      const meta = document.createElement('div');
+      meta.className = 'card-meta-grid combat-meta-grid';
+
+      const addMeta = (label, value, fullWidth = false) => {
+        const box = document.createElement('div');
+        box.className = fullWidth ? 'card-meta-item card-meta-full' : 'card-meta-item';
+        const lbl = document.createElement('span');
+        lbl.className = 'card-meta-label';
+        lbl.textContent = label;
+        const val = document.createElement('span');
+        val.className = 'card-meta-value';
+        val.textContent = value !== '' && value !== undefined && value !== null ? String(value) : '—';
+        box.append(lbl, val);
+        meta.appendChild(box);
+      };
+
+      addMeta('ATB', item.atb || '—');
+      addMeta('Pts', item.pts !== '' && item.pts !== undefined ? item.pts : '—');
+      addMeta('VALOR', calcVal !== '' ? calcVal : '—');
+      if (item.details) {
+        addMeta('Dano Básico / Cargas / Tiros / Detalhes', item.details, true);
+      }
+
+      card.append(header, meta);
+      combatListEl.appendChild(card);
+    });
+  }
+
+  function setupCombatDynamic() {
+    populateAtbSelect(combatFormAtbEl);
+
+    const btnNew = document.getElementById('btn-new-combat');
+    const btnCancel = document.getElementById('combat-form-cancel');
+
+    if (btnNew) {
+      btnNew.addEventListener('click', () => openCombatForm(null));
+    }
+    if (btnCancel) {
+      btnCancel.addEventListener('click', () => closeCombatForm());
+    }
+    if (combatFormAtbEl) {
+      combatFormAtbEl.addEventListener('change', updateCombatFormVal);
+    }
+    if (combatFormPtsEl) {
+      combatFormPtsEl.addEventListener('input', updateCombatFormVal);
+    }
+    if (combatFormEl) {
+      combatFormEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = combatFormNameEl.value.trim();
+        const atb = combatFormAtbEl.value;
+        const pts = combatFormPtsEl.value.trim();
+        const details = combatFormDetailsEl.value.trim();
+
+        if (!name) {
+          combatFormNameEl.focus();
+          return;
+        }
+
+        if (editingCombatId) {
+          combatItems = combatItems.map((item) =>
+            item.id === editingCombatId ? { ...item, name, atb, pts, details } : item
+          );
+        } else {
+          combatItems.push({
+            id: generateRecordId('cbt'),
+            name,
+            atb,
+            pts,
+            details,
+          });
+        }
+
+        closeCombatForm();
+        renderCombatList();
+        saveSheet();
+      });
+    }
+  }
+
+  // ---------- Inventário Dinâmico (Formulário + Cartões) ----------
+  const inventoryFormEl = document.getElementById('inventory-form');
+  const inventoryFormTitleEl = document.getElementById('inventory-form-title');
+  const invFormItemEl = document.getElementById('inv-form-item');
+  const invFormQtdEl = document.getElementById('inv-form-qtd');
+  const invFormPesoEl = document.getElementById('inv-form-peso');
+  const invFormDurEl = document.getElementById('inv-form-dur');
+  const invFormValEl = document.getElementById('inv-form-val');
+  const inventoryListEl = document.getElementById('inventory-list');
+
+  function closeInventoryForm() {
+    if (!inventoryFormEl) return;
+    editingInventoryId = null;
+    inventoryFormEl.reset();
+    inventoryFormEl.hidden = true;
+  }
+
+  function openInventoryForm(record = null) {
+    if (!inventoryFormEl) return;
+    if (record) {
+      editingInventoryId = record.id;
+      inventoryFormTitleEl.textContent = 'Editar Item';
+      invFormItemEl.value = record.item || '';
+      invFormQtdEl.value = record.qtd ?? '';
+      invFormPesoEl.value = record.peso ?? '';
+      invFormDurEl.value = record.dur || '';
+      invFormValEl.value = record.val || '';
+    } else {
+      editingInventoryId = null;
+      inventoryFormTitleEl.textContent = 'Novo Item';
+      inventoryFormEl.reset();
+    }
+    inventoryFormEl.hidden = false;
+    invFormItemEl.focus();
+  }
+
+  function renderInventoryList() {
+    if (!inventoryListEl) return;
+    inventoryListEl.innerHTML = '';
+
+    if (inventoryItems.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-list-msg';
+      empty.textContent = 'Nenhum item cadastrado.';
+      inventoryListEl.appendChild(empty);
+      return;
+    }
+
+    inventoryItems.forEach((rec) => {
+      const card = document.createElement('article');
+      card.className = 'dynamic-card inventory-card';
+      card.dataset.recordId = rec.id;
+
+      const header = document.createElement('div');
+      header.className = 'card-header';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'card-title-wrap';
+
+      const title = document.createElement('h4');
+      title.className = 'card-title';
+      title.textContent = rec.item || 'Item sem nome';
+      titleWrap.appendChild(title);
+
+      if (rec.qtd !== '' && rec.qtd !== undefined) {
+        const qtdBadge = document.createElement('span');
+        qtdBadge.className = 'card-qty-badge';
+        qtdBadge.textContent = `×${rec.qtd}`;
+        titleWrap.appendChild(qtdBadge);
+      }
+
+      const actions = document.createElement('div');
+      actions.className = 'card-actions no-print';
+
+      const btnEdit = document.createElement('button');
+      btnEdit.type = 'button';
+      btnEdit.className = 'card-action-btn';
+      btnEdit.textContent = 'Editar';
+      btnEdit.addEventListener('click', () => openInventoryForm(rec));
+
+      const btnRemove = document.createElement('button');
+      btnRemove.type = 'button';
+      btnRemove.className = 'card-action-btn card-action-danger';
+      btnRemove.textContent = 'Remover';
+      btnRemove.addEventListener('click', () => {
+        if (editingInventoryId === rec.id) closeInventoryForm();
+        inventoryItems = inventoryItems.filter((i) => i.id !== rec.id);
+        renderInventoryList();
+        updateInventorySummary();
+        saveSheet();
+      });
+
+      actions.append(btnEdit, btnRemove);
+      header.append(titleWrap, actions);
+
+      const meta = document.createElement('div');
+      meta.className = 'card-meta-grid inventory-meta-grid';
+
+      const addMeta = (label, value) => {
+        const box = document.createElement('div');
+        box.className = 'card-meta-item';
+        const lbl = document.createElement('span');
+        lbl.className = 'card-meta-label';
+        lbl.textContent = label;
+        const val = document.createElement('span');
+        val.className = 'card-meta-value';
+        val.textContent = value !== '' && value !== undefined && value !== null ? String(value) : '—';
+        box.append(lbl, val);
+        meta.appendChild(box);
+      };
+
+      addMeta('Qtd', rec.qtd);
+      addMeta('Peso (Kg)', rec.peso);
+      addMeta('Durabilidade', rec.dur);
+      addMeta('Valor', rec.val);
+
+      card.append(header, meta);
+      inventoryListEl.appendChild(card);
+    });
+  }
+
+  function setupInventoryDynamic() {
+    const btnNew = document.getElementById('btn-new-inventory');
+    const btnCancel = document.getElementById('inv-form-cancel');
+
+    if (btnNew) {
+      btnNew.addEventListener('click', () => openInventoryForm(null));
+    }
+    if (btnCancel) {
+      btnCancel.addEventListener('click', () => closeInventoryForm());
+    }
+    if (inventoryFormEl) {
+      inventoryFormEl.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const item = invFormItemEl.value.trim();
+        const qtd = invFormQtdEl.value.trim();
+        const peso = invFormPesoEl.value.trim();
+        const dur = invFormDurEl.value.trim();
+        const val = invFormValEl.value.trim();
+
+        if (!item) {
+          invFormItemEl.focus();
+          return;
+        }
+
+        if (editingInventoryId) {
+          inventoryItems = inventoryItems.map((rec) =>
+            rec.id === editingInventoryId ? { ...rec, item, qtd, peso, dur, val } : rec
+          );
+        } else {
+          inventoryItems.push({
+            id: generateRecordId('inv'),
+            item,
+            qtd,
+            peso,
+            dur,
+            val,
+          });
+        }
+
+        closeInventoryForm();
+        renderInventoryList();
+        updateInventorySummary();
+        saveSheet();
+      });
     }
   }
 
@@ -185,14 +481,14 @@
     if (!pesoTotalEl || !pesoMaxEl || !statusEl) return;
 
     let total = 0;
-    for (let i = 0; i < INVENTORY_ROWS; i++) {
-      const qtdRaw = (document.getElementById(`inv-${i}-qtd`)?.value || '').trim().replace(',', '.');
-      const pesoRaw = (document.getElementById(`inv-${i}-peso`)?.value || '').trim().replace(',', '.');
+    inventoryItems.forEach((rec) => {
+      const qtdRaw = String(rec.qtd ?? '').trim().replace(',', '.');
+      const pesoRaw = String(rec.peso ?? '').trim().replace(',', '.');
       const peso = parseFloat(pesoRaw);
-      if (Number.isNaN(peso)) continue;
+      if (Number.isNaN(peso)) return;
       const qtd = parseFloat(qtdRaw);
       total += Number.isNaN(qtd) ? peso : qtd * peso;
-    }
+    });
 
     pesoTotalEl.value = total.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
     const maxPeso = getAttrValue('FOR') * 5;
@@ -200,16 +496,6 @@
     const isOver = total > maxPeso;
     statusEl.textContent = isOver ? 'Pesado' : 'Leve';
     statusEl.className = `status-badge ${isOver ? 'status-pesado' : 'status-leve'}`;
-  }
-
-  function autoResizeTextarea(el) {
-    if (!el) return;
-    el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
-  }
-
-  function resizeAllSkillNames() {
-    document.querySelectorAll('.skill-name-input').forEach(autoResizeTextarea);
   }
 
   // ---------- Leitura de Atributos ----------
@@ -311,6 +597,8 @@
     document.querySelectorAll('[data-calc-row]').forEach((row) => {
       updateRowValue(row.dataset.calcRow);
     });
+    renderCombatList();
+    updateCombatFormVal();
   }
 
   // ---------- Marcadores (Pontos Narrativos e Ação) ----------
@@ -362,6 +650,91 @@
     saveSheet();
   });
 
+  // ---------- Migração de dados antigos ----------
+  function migrateLegacyCombat(fields) {
+    if (!fields || typeof fields !== 'object') return [];
+    const grouped = new Map();
+    Object.entries(fields).forEach(([key, val]) => {
+      const match = key.match(/^(combat-exp|combat)-(\d+)-(name|atb|pts|details)$/);
+      if (!match) return;
+      const groupKey = `${match[1]}-${match[2]}`;
+      const field = match[3];
+      if (!grouped.has(groupKey)) {
+        grouped.set(groupKey, {
+          order: (match[1] === 'combat-exp' ? 0 : 10000) + Number(match[2]),
+          name: '',
+          atb: '',
+          pts: '',
+          details: '',
+        });
+      }
+      grouped.get(groupKey)[field] = String(val ?? '').trim();
+    });
+
+    return Array.from(grouped.values())
+      .sort((a, b) => a.order - b.order)
+      .filter((r) => r.name || r.atb || r.pts || r.details)
+      .map(({ name, atb, pts, details }) => ({
+        id: generateRecordId('cbt'),
+        name,
+        atb,
+        pts,
+        details,
+      }));
+  }
+
+  function migrateLegacyInventory(fields) {
+    if (!fields || typeof fields !== 'object') return [];
+    const grouped = new Map();
+    Object.entries(fields).forEach(([key, val]) => {
+      const match = key.match(/^inv-(\d+)-(qtd|item|peso|dur|val)$/);
+      if (!match) return;
+      const idx = Number(match[1]);
+      const field = match[2];
+      if (!grouped.has(idx)) {
+        grouped.set(idx, { order: idx, qtd: '', item: '', peso: '', dur: '', val: '' });
+      }
+      grouped.get(idx)[field] = String(val ?? '').trim();
+    });
+
+    return Array.from(grouped.values())
+      .sort((a, b) => a.order - b.order)
+      .filter((r) => r.qtd || r.item || r.peso || r.dur || r.val)
+      .map(({ qtd, item, peso, dur, val }) => ({
+        id: generateRecordId('inv'),
+        qtd,
+        item,
+        peso,
+        dur,
+        val,
+      }));
+  }
+
+  function normalizeCombatList(list) {
+    return list
+      .filter((entry) => entry && typeof entry === 'object')
+      .map((entry) => ({
+        id: typeof entry.id === 'string' && entry.id ? entry.id : generateRecordId('cbt'),
+        name: String(entry.name ?? '').trim(),
+        atb: String(entry.atb ?? '').trim(),
+        pts: String(entry.pts ?? '').trim(),
+        details: String(entry.details ?? '').trim(),
+      }));
+  }
+
+  function normalizeInventoryList(list) {
+    return list
+      .filter((entry) => entry && typeof entry === 'object')
+      .map((entry) => ({
+        id: typeof entry.id === 'string' && entry.id ? entry.id : generateRecordId('inv'),
+        qtd: String(entry.qtd ?? '').trim(),
+        item: String(entry.item ?? '').trim(),
+        peso: String(entry.peso ?? '').trim(),
+        dur: String(entry.dur ?? '').trim(),
+        val: String(entry.val ?? '').trim(),
+      }));
+  }
+
   // ---------- Persistência (localStorage + JSON) ----------
   function collectData() {
     const fields = {};
@@ -386,11 +759,23 @@
       portrait: portraitImg.hidden ? '' : portraitImg.src,
       fields,
       markers,
+      combatItems: combatItems.map((c) => ({ ...c })),
+      inventoryItems: inventoryItems.map((i) => ({ ...i })),
     };
   }
 
   function applyData(data) {
-    if (!data) return;
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      throw new Error('Formato de dados incompatível.');
+    }
+
+    if (data.combatItems !== undefined && !Array.isArray(data.combatItems)) {
+      throw new Error('Formato inválido para lista de combate.');
+    }
+    if (data.inventoryItems !== undefined && !Array.isArray(data.inventoryItems)) {
+      throw new Error('Formato inválido para lista de inventário.');
+    }
+
     if (data.campaignMode) campaignModeEl.value = data.campaignMode;
     if (data.peMode) peModeEl.value = data.peMode;
 
@@ -398,14 +783,14 @@
     pvMortoEl.dataset.manualOverride = data.pvMortoManual ? 'true' : 'false';
     peTotalEl.dataset.manualOverride = data.peTotalManual ? 'true' : 'false';
 
-    if (data.fields) {
+    if (data.fields && typeof data.fields === 'object') {
       Object.entries(data.fields).forEach(([id, val]) => {
         const el = document.getElementById(id);
         if (el) el.value = val;
       });
     }
 
-    if (data.markers) {
+    if (data.markers && typeof data.markers === 'object') {
       Object.entries(data.markers).forEach(([key, arr]) => {
         const group = document.querySelector(`[data-marker-group="${key}"]`);
         if (!group || !Array.isArray(arr)) return;
@@ -416,11 +801,30 @@
       });
     }
 
+    let migrated = false;
+    if (Array.isArray(data.combatItems)) {
+      combatItems = normalizeCombatList(data.combatItems);
+    } else {
+      combatItems = migrateLegacyCombat(data.fields);
+      migrated = true;
+    }
+
+    if (Array.isArray(data.inventoryItems)) {
+      inventoryItems = normalizeInventoryList(data.inventoryItems);
+    } else {
+      inventoryItems = migrateLegacyInventory(data.fields);
+      migrated = true;
+    }
+
+    closeCombatForm();
+    closeInventoryForm();
     setPortrait(data.portrait || '');
     updateVitals();
     updateAllCalcRows();
+    renderInventoryList();
     updateInventorySummary();
-    resizeAllSkillNames();
+
+    return { migrated };
   }
 
   function saveSheet() {
@@ -435,7 +839,10 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
-        applyData(JSON.parse(raw));
+        const result = applyData(JSON.parse(raw));
+        if (result && result.migrated) {
+          saveSheet();
+        }
         return;
       }
     } catch (err) {
@@ -443,6 +850,8 @@
     }
     updateVitals();
     updateAllCalcRows();
+    renderInventoryList();
+    updateInventorySummary();
   }
 
   // ---------- Eventos da barra de ferramentas ----------
@@ -501,9 +910,15 @@
     document.querySelectorAll('.markers-row button').forEach((b) => {
       b.setAttribute('aria-pressed', 'false');
     });
+    combatItems = [];
+    inventoryItems = [];
+    closeCombatForm();
+    closeInventoryForm();
     setPortrait('');
     updateVitals();
     updateAllCalcRows();
+    renderInventoryList();
+    updateInventorySummary();
     saveSheet();
   });
 
@@ -548,11 +963,9 @@
     });
 
     document.getElementById('character-sheet').addEventListener('input', (e) => {
+      if (e.target.closest('.inline-record-form')) return;
       const row = e.target.closest('[data-calc-row]');
       if (row) updateRowValue(row.dataset.calcRow);
-      if (e.target.hasAttribute('data-inv-weight') || e.target.id === 'inv-peso-max') {
-        updateInventorySummary();
-      }
       if (e.target === pvAtualEl || e.target === peAtualEl) {
         updateVitalBars();
       }
@@ -560,6 +973,7 @@
     });
 
     document.getElementById('character-sheet').addEventListener('change', (e) => {
+      if (e.target.closest('.inline-record-form')) return;
       const row = e.target.closest('[data-calc-row]');
       if (row) updateRowValue(row.dataset.calcRow);
       saveSheet();
@@ -663,8 +1077,8 @@
   // ---------- Inicialização ----------
   initTheme();
   setupTabsAndSteps();
-  buildCombatRows('combat-expanded-tbody', 'combat-exp', COMBAT_EXPANDED_ROWS);
-  buildInventoryRows();
+  setupCombatDynamic();
+  setupInventoryDynamic();
   buildSkillRows(
     'skills-tbody',
     SKILL_NAMES,
