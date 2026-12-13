@@ -739,14 +739,6 @@
             rec.id === editingInventoryId ? { ...rec, item, qtd, peso, dur, val } : rec
           );
         } else {
-          inventoryItems.push({
-            id: generateRecordId('inv'),
-            item,
-            qtd,
-            peso,
-            dur,
-            val,
-          });
           const usedIds = new Set(inventoryItems.map((rec) => rec.id));
           inventoryItems = [
             ...inventoryItems,
@@ -769,7 +761,6 @@
         closeInventoryForm();
         renderInventoryList();
         updateInventorySummary();
-        saveSheet();
       });
     }
   }
