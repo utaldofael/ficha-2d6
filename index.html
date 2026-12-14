@@ -534,6 +534,14 @@
         <div class="modal-footer-actions">
           <button type="button" class="btn-secondary btn-danger-outline" id="btn-logout">Sair da conta</button>
         </div>
+
+        <div class="danger-zone-box">
+          <div class="danger-zone-header">
+            <strong>Zona de perigo</strong>
+            <span>A exclusão da conta é irreversível e apaga todas as suas fichas na nuvem.</span>
+          </div>
+          <button type="button" class="btn-danger-solid" id="btn-open-delete-account">Excluir minha conta</button>
+        </div>
       </div>
     </div>
   </div>
@@ -574,6 +582,39 @@
         <button type="button" class="btn-secondary btn-danger-outline" id="btn-discard-backup">Descartar backup</button>
         <button type="button" class="btn-primary" id="btn-recover-backup">Recuperar alterações</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal de Confirmação de Exclusão Permanente de Conta -->
+  <div class="modal-backdrop no-print" id="delete-account-modal" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
+      <div class="modal-header">
+        <h3 id="delete-account-title" class="danger-title">Excluir minha conta</h3>
+        <button type="button" class="modal-close" id="btn-close-delete-account-modal" aria-label="Fechar">&times;</button>
+      </div>
+
+      <p class="delete-account-warning">
+        Tem certeza de que deseja excluir sua conta? Essa ação é permanente e excluirá todas as suas fichas armazenadas na nuvem. Não será possível recuperar esses dados.
+      </p>
+
+      <p class="modal-feedback" id="delete-account-feedback" hidden></p>
+
+      <form id="delete-account-form" class="modal-form">
+        <div class="form-field">
+          <label for="delete-account-confirm-word">Digite <strong>EXCLUIR</strong> para confirmar</label>
+          <input type="text" id="delete-account-confirm-word" autocomplete="off" placeholder="EXCLUIR" required>
+        </div>
+
+        <div class="form-field">
+          <label for="delete-account-password">Senha atual</label>
+          <input type="password" id="delete-account-password" autocomplete="current-password" placeholder="Informe sua senha atual" required>
+        </div>
+
+        <div class="logout-warning-actions">
+          <button type="button" class="btn-secondary" id="btn-cancel-delete-account">Cancelar</button>
+          <button type="submit" class="btn-danger-solid" id="btn-confirm-delete-account" disabled>Excluir conta permanentemente</button>
+        </div>
+      </form>
     </div>
   </div>
 

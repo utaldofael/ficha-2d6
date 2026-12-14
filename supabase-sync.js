@@ -42,6 +42,17 @@
   const btnRecoverBackup = document.getElementById('btn-recover-backup');
   const btnDiscardBackup = document.getElementById('btn-discard-backup');
 
+  // Elementos da Zona de Perigo / Exclusão Permanente de Conta
+  const btnOpenDeleteAccount = document.getElementById('btn-open-delete-account');
+  const deleteAccountModal = document.getElementById('delete-account-modal');
+  const btnCloseDeleteAccountModal = document.getElementById('btn-close-delete-account-modal');
+  const btnCancelDeleteAccount = document.getElementById('btn-cancel-delete-account');
+  const deleteAccountForm = document.getElementById('delete-account-form');
+  const deleteConfirmWordEl = document.getElementById('delete-account-confirm-word');
+  const deletePasswordEl = document.getElementById('delete-account-password');
+  const deleteAccountFeedbackEl = document.getElementById('delete-account-feedback');
+  const btnConfirmDeleteAccount = document.getElementById('btn-confirm-delete-account');
+
   // Se o SDK CDN não carregou (ex.: usuário sem internet), mantém modo 100% local
   const sb = supaConfig.createClient();
   if (!sb) {
@@ -61,6 +72,7 @@
   let isLoadingRemoteSheet = false;
   let activeRecoveryBackup = null;
   let isProcessingBackup = false;
+  let isDeletingAccount = false;
 
   function resolveDisplayName(user, profileName = '') {
     const fromProfile = String(profileName || '').trim();
@@ -859,6 +871,7 @@
     setSyncStatus('');
     closeSheetsModal();
     closeBackupModal();
+    closeDeleteAccountModal();
     bridge.resetSheetUI();
     bridge.loadLocal();
   }
@@ -1238,6 +1251,221 @@
         await performSignOut({ preserveUnsynced: true });
       } finally {
         setLogoutControlsDisabled(false);
+      }
+    });
+  }
+
+  // ---------- Exclusão Permanente de Conta (via Edge Function segura) ----------
+  function updateDeleteSubmitState() {
+    if (!btnConfirmDeleteAccount || !deleteConfirmWordEl || !deletePasswordEl) return;
+    const wordOk = deleteConfirmWordEl.value.trim() === 'EXCLUIR';
+    const passOk = deletePasswordEl.value.length > 0;
+    btnConfirmDeleteAccount.disabled = isDeletingAccount || !wordOk || !passOk;
+  }
+
+  function openDeleteAccountModal() {
+    if (!currentUser || !deleteAccountModal) return;
+    closeAuthModal();
+    if (deleteAccountForm) deleteAccountForm.reset();
+    showFeedback(deleteAccountFeedbackEl, '');
+    isDeletingAccount = false;
+    updateDeleteSubmitState();
+    deleteAccountModal.hidden = false;
+    if (deleteConfirmWordEl) deleteConfirmWordEl.focus();
+  }
+
+  function closeDeleteAccountModal() {
+    if (isDeletingAccount) return;
+    if (deleteAccountForm) deleteAccountForm.reset();
+    showFeedback(deleteAccountFeedbackEl, '');
+    updateDeleteSubmitState();
+    if (deleteAccountModal) deleteAccountModal.hidden = true;
+  }
+
+  function clearAllLocalDataForDeletedAccount(userId) {
+    if (!userId) return;
+    try {
+      // Remove apenas cache da sessão logada, preferência de ficha ativa e backups desta conta
+      localStorage.removeItem(CLOUD_SESSION_CACHE_KEY);
+      localStorage.removeItem(`${ACTIVE_SHEET_PREFIX}${userId}`);
+
+      const prefix = `${UNSYNCED_BACKUP_PREFIX}${userId}_`;
+      const legacyKey = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
+      const keysToRemove = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (key.startsWith(prefix) || key === legacyKey) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((key) => localStorage.removeItem(key));
+
+      // Remove apenas este userId da lista de migração
+      const migrated = getMigratedUsers().filter((id) => id !== userId);
+      localStorage.setItem(MIGRATED_USERS_KEY, JSON.stringify(migrated));
+    } catch (err) {
+      console.warn('Erro ao limpar caches locais da conta excluída:', err);
+    }
+    // Importante: nunca apaga bridge.STORAGE_KEY (ficha local de visitante) nem chaves de outras contas
+  }
+
+  function mapDeleteAccountError(code, fallbackMessage) {
+    switch (code) {
+      case 'INVALID_PASSWORD':
+        return 'Senha atual incorreta.';
+      case 'REAUTH_FAILED':
+      case 'UNAUTHORIZED':
+        return 'Falha na reautenticação. Verifique sua senha ou faça login novamente.';
+      case 'DELETE_SHEETS_FAILED':
+        return 'Não foi possível excluir as fichas da sua conta. Tente novamente.';
+      case 'DELETE_PROFILE_FAILED':
+      case 'DELETE_ACCOUNT_FAILED':
+        return 'Não foi possível concluir a exclusão da conta. Tente novamente.';
+      case 'INVALID_CONFIRMATION':
+        return 'Digite exatamente EXCLUIR para confirmar.';
+      case 'PASSWORD_REQUIRED':
+        return 'Informe sua senha atual.';
+      default:
+        return fallbackMessage || 'Não foi possível excluir a conta. Tente novamente.';
+    }
+  }
+
+  if (btnOpenDeleteAccount) {
+    btnOpenDeleteAccount.addEventListener('click', openDeleteAccountModal);
+  }
+  if (btnCloseDeleteAccountModal) {
+    btnCloseDeleteAccountModal.addEventListener('click', closeDeleteAccountModal);
+  }
+  if (btnCancelDeleteAccount) {
+    btnCancelDeleteAccount.addEventListener('click', closeDeleteAccountModal);
+  }
+  if (deleteAccountModal) {
+    deleteAccountModal.addEventListener('click', (e) => {
+      if (e.target === deleteAccountModal) closeDeleteAccountModal();
+    });
+  }
+  if (deleteConfirmWordEl) {
+    deleteConfirmWordEl.addEventListener('input', updateDeleteSubmitState);
+  }
+  if (deletePasswordEl) {
+    deletePasswordEl.addEventListener('input', updateDeleteSubmitState);
+  }
+
+  if (deleteAccountForm) {
+    deleteAccountForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentUser || isDeletingAccount) return;
+
+      const confirmWord = (deleteConfirmWordEl?.value || '').trim();
+      const password = deletePasswordEl?.value || '';
+
+      if (confirmWord !== 'EXCLUIR' || !password) {
+        updateDeleteSubmitState();
+        return;
+      }
+
+      if (!navigator.onLine) {
+        showFeedback(
+          deleteAccountFeedbackEl,
+          'Sem conexão com a internet. Conecte-se para excluir sua conta.',
+          'error'
+        );
+        return;
+      }
+
+      isDeletingAccount = true;
+      updateDeleteSubmitState();
+      if (btnCancelDeleteAccount) btnCancelDeleteAccount.disabled = true;
+      if (btnCloseDeleteAccountModal) btnCloseDeleteAccountModal.disabled = true;
+      showFeedback(deleteAccountFeedbackEl, 'Validando senha e excluindo conta permanentemente...', 'info');
+
+      // Pausa autosave pendente durante a exclusão para evitar chamadas concorrentes
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+
+      const deletedUserId = currentUser.id;
+      let deletedSuccess = false;
+
+      try {
+        const { data: sessionData, error: sessionErr } = await sb.auth.getSession();
+        const accessToken = sessionData && sessionData.session ? sessionData.session.access_token : '';
+        if (sessionErr || !accessToken) {
+          showFeedback(
+            deleteAccountFeedbackEl,
+            'Sua sessão expirou. Faça login novamente antes de excluir a conta.',
+            'error'
+          );
+          return;
+        }
+
+        const response = await fetch(`${supaConfig.SUPABASE_URL}/functions/v1/delete-account`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+            apikey: supaConfig.SUPABASE_PUBLISHABLE_KEY,
+          },
+          body: JSON.stringify({
+            confirmation: confirmWord,
+            password,
+          }),
+        });
+
+        let result = {};
+        try {
+          result = await response.json();
+        } catch {
+          result = {};
+        }
+
+        if (!response.ok || !result.deleted) {
+          showFeedback(
+            deleteAccountFeedbackEl,
+            mapDeleteAccountError(result.code, result.error),
+            'error'
+          );
+          return;
+        }
+
+        deletedSuccess = true;
+        // Somente após confirmação da exclusão no servidor: limpa dados locais da conta, encerra sessão e redireciona
+        clearAllLocalDataForDeletedAccount(deletedUserId);
+        try {
+          await sb.auth.signOut({ scope: 'local' });
+        } catch {
+          // Sessão remota já foi removida junto ao usuário no Supabase Auth
+        }
+
+        if (currentUser) {
+          handleSignedOut();
+        }
+
+        showFeedback(
+          deleteAccountFeedbackEl,
+          'Sua conta e todas as suas fichas na nuvem foram excluídas permanentemente. Redirecionando...',
+          'success'
+        );
+
+        setTimeout(() => {
+          window.location.href = 'login/';
+        }, 1200);
+      } catch (err) {
+        console.warn('Erro de conexão ao excluir conta:', err);
+        showFeedback(
+          deleteAccountFeedbackEl,
+          'Falha de conexão ao tentar excluir a conta. Nenhum dado local foi removido.',
+          'error'
+        );
+      } finally {
+        if (!deletedSuccess) {
+          isDeletingAccount = false;
+          if (btnCancelDeleteAccount) btnCancelDeleteAccount.disabled = false;
+          if (btnCloseDeleteAccountModal) btnCloseDeleteAccountModal.disabled = false;
+          updateDeleteSubmitState();
+        }
       }
     });
   }
