@@ -2068,31 +2068,589 @@ textarea:focus {
   }
 }
 
-/* Impressão */
+/* Estrutura dedicada de exportação PDF (oculta na interface normal) */
+.pdf-export-sheet {
+  display: none;
+}
+
+/* Impressão / Exportação PDF */
+@page {
+  size: A4 portrait;
+  margin: 12mm 12mm 14mm 12mm;
+}
+
 @media print {
+  html,
   body {
-    background: #fff;
-    color: #000;
-    padding: 0;
+    background: #ffffff !important;
+    color: #181a1f !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 11px;
+    line-height: 1.35;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  .no-print {
+  .no-print,
+  #character-sheet,
+  .modal-backdrop {
     display: none !important;
   }
 
-  .tab-pane {
+  .pdf-export-sheet {
     display: block !important;
-    margin-bottom: 14px;
+    width: 100%;
+    max-width: 100%;
+    color: #181a1f;
+    background: #ffffff;
   }
 
-  .print-only-title {
-    display: block;
-    font-size: 13px;
-    margin: 8px 0 4px;
-    border-bottom: 1px solid #000;
+  .pdf-header {
+    border-bottom: 2px solid #6d28d9;
+    padding-bottom: 10px;
+    margin-bottom: 12px;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
-  .sheet-columns {
+  .pdf-brand-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 8px;
+  }
+
+  .pdf-brand-badge {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    font-weight: 900;
+    letter-spacing: 0.5px;
+  }
+
+  .pdf-brand-sys {
+    font-size: 10px;
+    color: #525866;
+  }
+
+  .pdf-brand-2d6 {
+    font-size: 16px;
+    color: #6d28d9;
+  }
+
+  .pdf-doc-label {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    color: #525866;
+  }
+
+  .pdf-identity-row {
+    display: grid;
     grid-template-columns: 1fr;
+    gap: 12px;
+    align-items: start;
+  }
+
+  .pdf-identity-row.has-portrait {
+    grid-template-columns: 68px 1fr;
+  }
+
+  .pdf-portrait-box {
+    width: 68px;
+    height: 68px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    overflow: hidden;
+    background: #f8fafc;
+  }
+
+  .pdf-portrait-box img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  .pdf-identity-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+
+  .pdf-id-field {
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 3px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .pdf-id-full {
+    grid-column: 1 / -1;
+  }
+
+  .pdf-field-label {
+    font-size: 8.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+    color: #525866;
+  }
+
+  .pdf-field-value {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #181a1f;
+    word-break: break-word;
+  }
+
+  .pdf-section {
+    margin-bottom: 12px;
+  }
+
+  .pdf-section-title {
+    margin: 0 0 7px;
+    padding: 3px 0 3px 8px;
+    border-left: 3px solid #6d28d9;
+    border-bottom: 1px solid #d0d5dd;
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #181a1f;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* Atributos */
+  .pdf-attrs-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pdf-attr-box {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #f8fafc;
+    padding: 5px 4px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .pdf-attr-abbr {
+    font-size: 9px;
+    font-weight: 800;
+    color: #6d28d9;
+  }
+
+  .pdf-attr-val {
+    font-size: 16px;
+    font-weight: 900;
+    line-height: 1.15;
+    color: #181a1f;
+  }
+
+  .pdf-attr-name {
+    font-size: 8.5px;
+    color: #525866;
+  }
+
+  /* Vitais, Defesa e Pontos */
+  .pdf-vitals-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 0.9fr 1.15fr;
+    gap: 8px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pdf-vital-card {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #f8fafc;
+    padding: 7px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .pdf-vital-title {
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    color: #525866;
+    text-align: center;
+  }
+
+  .pdf-vital-main {
+    font-size: 15px;
+    font-weight: 900;
+    text-align: center;
+    padding: 3px 6px;
+    border-radius: 4px;
+    color: #ffffff;
+  }
+
+  .pdf-vital-pv {
+    background: #b91c1c;
+  }
+
+  .pdf-vital-pe {
+    background: #b45309;
+  }
+
+  .pdf-vital-subgrid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .pdf-sub-metric {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 3px 4px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .pdf-sub-label {
+    font-size: 7.5px;
+    font-weight: 700;
+    color: #525866;
+    line-height: 1.15;
+  }
+
+  .pdf-sub-val {
+    font-size: 11px;
+    font-weight: 800;
+    color: #181a1f;
+  }
+
+  .pdf-armor-line {
+    margin-top: auto;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    padding: 5px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .pdf-armor-val {
+    font-size: 14px;
+    font-weight: 900;
+    color: #181a1f;
+  }
+
+  .pdf-points-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .pdf-point-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 9px;
+  }
+
+  .pdf-point-label {
+    font-weight: 600;
+    color: #181a1f;
+  }
+
+  .pdf-marker-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .pdf-marker-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 2.5px;
+  }
+
+  .pdf-marker-dot {
+    width: 8px;
+    height: 8px;
+    border: 1.2px solid #525866;
+    display: inline-block;
+    background: #ffffff;
+  }
+
+  .pdf-dot-circle {
+    border-radius: 50%;
+  }
+
+  .pdf-marker-dot.is-filled {
+    background: #6d28d9;
+    border-color: #6d28d9;
+  }
+
+  .pdf-marker-count {
+    font-size: 8.5px;
+    font-weight: 800;
+    color: #525866;
+    min-width: 18px;
+    text-align: right;
+  }
+
+  /* Tabelas (Perícias e Inventário) */
+  .pdf-skills-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-items: start;
+  }
+
+  .pdf-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10px;
+  }
+
+  .pdf-table thead {
+    display: table-header-group;
+  }
+
+  .pdf-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pdf-table th {
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 8.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.35px;
+    text-align: left;
+    padding: 4px 5px;
+    border: 1px solid #cbd5e1;
+  }
+
+  .pdf-table td {
+    padding: 3.5px 5px;
+    border: 1px solid #e2e8f0;
+    vertical-align: top;
+    color: #181a1f;
+  }
+
+  .pdf-col-num {
+    text-align: center !important;
+    white-space: nowrap;
+  }
+
+  .pdf-col-center {
+    text-align: center !important;
+  }
+
+  .pdf-col-strong {
+    font-weight: 800;
+  }
+
+  .pdf-skill-name {
+    font-weight: 600;
+  }
+
+  /* Combate */
+  .pdf-combat-list {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .pdf-combat-card {
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #ffffff;
+    padding: 7px 9px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pdf-combat-head {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 5px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .pdf-combat-thumb {
+    width: 28px;
+    height: 28px;
+    border-radius: 4px;
+    object-fit: cover;
+    border: 1px solid #cbd5e1;
+    flex-shrink: 0;
+  }
+
+  .pdf-combat-name {
+    margin: 0;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #181a1f;
+  }
+
+  .pdf-tag {
+    margin-left: auto;
+    padding: 1px 6px;
+    border-radius: 999px;
+    border: 1px solid #6d28d9;
+    color: #6d28d9;
+    font-size: 9px;
+    font-weight: 800;
+  }
+
+  .pdf-combat-meta {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .pdf-meta-cell {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 4px;
+    padding: 3px 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .pdf-meta-full {
+    grid-column: 1 / -1;
+  }
+
+  .pdf-meta-label {
+    font-size: 8px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.35px;
+    color: #525866;
+  }
+
+  .pdf-meta-value {
+    font-size: 10px;
+    font-weight: 700;
+    color: #181a1f;
+    word-break: break-word;
+  }
+
+  .pdf-combat-notes {
+    margin-top: 5px;
+    padding-top: 4px;
+    border-top: 1px dashed #cbd5e1;
+  }
+
+  /* Inventário */
+  .pdf-inv-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    margin-bottom: 7px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .pdf-inv-pill {
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    background: #f8fafc;
+    padding: 5px 6px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+  }
+
+  .pdf-inv-pill-val {
+    font-size: 12px;
+    font-weight: 800;
+    color: #181a1f;
+  }
+
+  .pdf-status-badge {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 800;
+  }
+
+  .pdf-inv-item-name {
+    font-weight: 700;
+    width: 22%;
+    word-break: break-word;
+  }
+
+  .pdf-inv-item-desc {
+    width: 38%;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .pdf-row-stored td {
+    color: #64748b;
+    background: #f8fafc;
+  }
+
+  /* Textos longos (Habilidades, Vantagens, Descrição e Anotações) */
+  .pdf-text-block {
+    border: 1px solid #e2e8f0;
+    border-left: 3px solid #94a3b8;
+    border-radius: 4px;
+    padding: 6px 8px;
+    margin-bottom: 7px;
+    background: #ffffff;
+  }
+
+  .pdf-block-title {
+    margin: 0 0 3px;
+    font-size: 9.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #334155;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .pdf-pre-text {
+    margin: 0;
+    font-size: 10px;
+    line-height: 1.45;
+    color: #181a1f;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .pdf-empty-note {
+    margin: 0;
+    font-size: 10px;
+    font-style: italic;
+    color: #64748b;
   }
 }

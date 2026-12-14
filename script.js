@@ -1345,8 +1345,468 @@
     updateInventorySummary();
   }
 
+  // ---------- Exportação Completa para PDF / Impressão ----------
+  const pdfExportEl = document.getElementById('pdf-export-sheet');
+  const originalDocumentTitle = document.title;
+
+  function createPdfEl(tag, className = '', text = '') {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== '' && text !== undefined && text !== null) {
+      el.textContent = String(text);
+    }
+    return el;
+  }
+
+  function createPdfSection(titleText) {
+    const section = createPdfEl('section', 'pdf-section');
+    const heading = createPdfEl('h2', 'pdf-section-title', titleText);
+    section.appendChild(heading);
+    return section;
+  }
+
+  function createPdfMarkerVisual(states, shapeClass) {
+    const arr = Array.isArray(states) ? states : [];
+    const total = arr.length || 6;
+    const count = arr.filter(Boolean).length;
+    const wrap = createPdfEl('div', 'pdf-marker-line');
+    const dots = createPdfEl('span', 'pdf-marker-dots');
+    for (let i = 0; i < total; i += 1) {
+      const dot = createPdfEl(
+        'span',
+        `pdf-marker-dot ${shapeClass}${arr[i] ? ' is-filled' : ''}`
+      );
+      dots.appendChild(dot);
+    }
+    const label = createPdfEl('span', 'pdf-marker-count', `${count}/${total}`);
+    wrap.append(dots, label);
+    return wrap;
+  }
+
+  function buildPrintSheet() {
+    if (!pdfExportEl) return;
+    pdfExportEl.innerHTML = '';
+
+    // Garante que todos os cálculos estejam atualizados sem modificar dados
+    updateVitals();
+    updateInventorySummary();
+
+    const data = collectData();
+    const fields = data.fields || {};
+    const markers = data.markers || {};
+    const charName = String(fields.nome || '').trim();
+    const playerName = String(fields.jogador || '').trim();
+    const quickSummary = String(fields.aparencia || '').trim();
+
+    // Ajusta título temporário para sugerir nome do arquivo ao salvar PDF
+    document.title = charName
+      ? `Ficha +2D6 — ${charName}`
+      : originalDocumentTitle;
+
+    // 1. Cabeçalho / Identificação do Personagem
+    const header = createPdfEl('header', 'pdf-header');
+    const brandRow = createPdfEl('div', 'pdf-brand-row');
+    const brandBadge = createPdfEl('div', 'pdf-brand-badge');
+    brandBadge.append(
+      createPdfEl('span', 'pdf-brand-sys', 'SISTEMA'),
+      createPdfEl('span', 'pdf-brand-2d6', '+2D6')
+    );
+    brandRow.append(
+      brandBadge,
+      createPdfEl('span', 'pdf-doc-label', 'FICHA DE PERSONAGEM')
+    );
+    header.appendChild(brandRow);
+
+    const identityRow = createPdfEl(
+      'div',
+      `pdf-identity-row${data.portrait ? ' has-portrait' : ''}`
+    );
+
+    if (data.portrait) {
+      const portraitWrap = createPdfEl('div', 'pdf-portrait-box');
+      const img = document.createElement('img');
+      img.src = data.portrait;
+      img.alt = charName || 'Retrato do personagem';
+      portraitWrap.appendChild(img);
+      identityRow.appendChild(portraitWrap);
+    }
+
+    const identityGrid = createPdfEl('div', 'pdf-identity-grid');
+    const addIdField = (label, value, full = false) => {
+      const box = createPdfEl('div', `pdf-id-field${full ? ' pdf-id-full' : ''}`);
+      box.append(
+        createPdfEl('span', 'pdf-field-label', label),
+        createPdfEl('span', 'pdf-field-value', value || '—')
+      );
+      identityGrid.appendChild(box);
+    };
+
+    addIdField('Personagem', charName || 'Sem nome');
+    addIdField('Jogador', playerName || '—');
+    if (quickSummary) {
+      addIdField('Aparência e Personalidade', quickSummary, true);
+    }
+
+    const campaignLabel =
+      campaignModeEl?.options[campaignModeEl.selectedIndex]?.textContent || '';
+    const peLabel =
+      peModeEl?.options[peModeEl.selectedIndex]?.textContent || '';
+    addIdField('Estilo da Campanha', campaignLabel || '—');
+    addIdField('Regra de PEs', peLabel || '—');
+
+    identityRow.appendChild(identityGrid);
+    header.appendChild(identityRow);
+    pdfExportEl.appendChild(header);
+
+    // 2. Atributos
+    const attrsSection = createPdfSection('Atributos');
+    const attrsGrid = createPdfEl('div', 'pdf-attrs-grid');
+    const attrDefs = [
+      { abbr: 'FOR', name: 'Força' },
+      { abbr: 'DES', name: 'Destreza' },
+      { abbr: 'CON', name: 'Constituição' },
+      { abbr: 'INT', name: 'Inteligência' },
+      { abbr: 'SAB', name: 'Sabedoria' },
+      { abbr: 'CAR', name: 'Carisma' },
+      { abbr: 'POD', name: 'Poder' },
+    ];
+    attrDefs.forEach(({ abbr, name }) => {
+      const card = createPdfEl('div', 'pdf-attr-box');
+      card.append(
+        createPdfEl('span', 'pdf-attr-abbr', abbr),
+        createPdfEl('strong', 'pdf-attr-val', String(getAttrValue(abbr))),
+        createPdfEl('span', 'pdf-attr-name', name)
+      );
+      attrsGrid.appendChild(card);
+    });
+    attrsSection.appendChild(attrsGrid);
+    pdfExportEl.appendChild(attrsSection);
+
+    // 3. Indicadores Vitais, Defesa e Pontos
+    const vitalsSection = createPdfSection('Vitais, Defesa e Pontos');
+    const vitalsGrid = createPdfEl('div', 'pdf-vitals-grid');
+
+    // Vida (PVs)
+    const pvBox = createPdfEl('div', 'pdf-vital-card');
+    pvBox.append(
+      createPdfEl('div', 'pdf-vital-title', 'VIDA (PVs)'),
+      createPdfEl(
+        'div',
+        'pdf-vital-main pdf-vital-pv',
+        `${pvAtualEl?.value !== '' ? pvAtualEl.value : '0'} / ${pvTotalEl?.value !== '' ? pvTotalEl.value : '0'}`
+      )
+    );
+    const pvSub = createPdfEl('div', 'pdf-vital-subgrid');
+    const addSubMetric = (parent, lbl, val) => {
+      const item = createPdfEl('div', 'pdf-sub-metric');
+      item.append(
+        createPdfEl('span', 'pdf-sub-label', lbl),
+        createPdfEl('strong', 'pdf-sub-val', val !== '' ? String(val) : '—')
+      );
+      parent.appendChild(item);
+    };
+    addSubMetric(pvSub, '1/2 PVs (Ferido -2)', pvHalfEl?.value ?? '');
+    addSubMetric(pvSub, '1/4 PVs (Aleijado -4)', pvQuarterEl?.value ?? '');
+    addSubMetric(pvSub, 'Morto', pvMortoEl?.value ?? '');
+    pvBox.appendChild(pvSub);
+    vitalsGrid.appendChild(pvBox);
+
+    // Energia (PEs) + Armadura (RD)
+    const peArmorBox = createPdfEl('div', 'pdf-vital-card');
+    peArmorBox.append(
+      createPdfEl('div', 'pdf-vital-title', 'ENERGIA (PEs)'),
+      createPdfEl(
+        'div',
+        'pdf-vital-main pdf-vital-pe',
+        `${peAtualEl?.value !== '' ? peAtualEl.value : '0'} / ${peTotalEl?.value !== '' ? peTotalEl.value : '0'}`
+      )
+    );
+    const armorLine = createPdfEl('div', 'pdf-armor-line');
+    armorLine.append(
+      createPdfEl('span', 'pdf-sub-label', 'ARMADURA — REDUÇÃO DE DANO (RD)'),
+      createPdfEl('strong', 'pdf-armor-val', String(fields['armadura-rd'] || '0'))
+    );
+    peArmorBox.appendChild(armorLine);
+    vitalsGrid.appendChild(peArmorBox);
+
+    // Pontos Narrativos e de Ação
+    const pointsBox = createPdfEl('div', 'pdf-vital-card');
+    pointsBox.appendChild(createPdfEl('div', 'pdf-vital-title', 'PONTOS NARRATIVOS E DE AÇÃO'));
+    const pointsList = createPdfEl('div', 'pdf-points-list');
+    const addPointRow = (lbl, states, shape) => {
+      const row = createPdfEl('div', 'pdf-point-row');
+      row.append(
+        createPdfEl('span', 'pdf-point-label', lbl),
+        createPdfMarkerVisual(states, shape)
+      );
+      pointsList.appendChild(row);
+    };
+    addPointRow('Narrativos (Recebidos)', markers['narrativos-recebidos'], 'pdf-dot-circle');
+    addPointRow('Narrativos (Gastos)', markers['narrativos-gastos'], 'pdf-dot-square');
+    addPointRow('Ação (Da Aventura)', markers['acao-aventura'], 'pdf-dot-circle');
+    addPointRow('Ação (Gastos)', markers['acao-gastos'], 'pdf-dot-square');
+    pointsBox.appendChild(pointsList);
+    vitalsGrid.appendChild(pointsBox);
+
+    vitalsSection.appendChild(vitalsGrid);
+    pdfExportEl.appendChild(vitalsSection);
+
+    // 4. Perícias (2 colunas compactas)
+    const skillsSection = createPdfSection('Perícias');
+    const skillsCols = createPdfEl('div', 'pdf-skills-columns');
+    const halfCount = Math.ceil(SKILL_NAMES.length / 2);
+    const skillGroups = [
+      SKILL_NAMES.slice(0, halfCount).map((name, i) => ({ name, rowId: LEGACY_SKILL_ROW_IDS[i] })),
+      SKILL_NAMES.slice(halfCount).map((name, i) => ({
+        name,
+        rowId: LEGACY_SKILL_ROW_IDS[halfCount + i],
+      })),
+    ];
+
+    skillGroups.forEach((group) => {
+      const table = createPdfEl('table', 'pdf-table pdf-skills-table');
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      ['Perícia', 'ATB', 'PTS', 'Valor'].forEach((h, idx) => {
+        const th = createPdfEl('th', idx > 0 ? 'pdf-col-num' : '', h);
+        headRow.appendChild(th);
+      });
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      group.forEach(({ name, rowId }) => {
+        const atb = document.getElementById(`${rowId}-atb`)?.value || '';
+        const pts = document.getElementById(`${rowId}-pts`)?.value ?? '';
+        const val = document.getElementById(`${rowId}-val`)?.value ?? '';
+        const tr = document.createElement('tr');
+        tr.append(
+          createPdfEl('td', 'pdf-skill-name', name),
+          createPdfEl('td', 'pdf-col-num', atb || '—'),
+          createPdfEl('td', 'pdf-col-num', pts !== '' ? pts : '—'),
+          createPdfEl('td', 'pdf-col-num pdf-col-strong', val !== '' ? val : '—')
+        );
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      skillsCols.appendChild(table);
+    });
+
+    skillsSection.appendChild(skillsCols);
+    pdfExportEl.appendChild(skillsSection);
+
+    // 5. Combate (todos os ataques e detalhes expandidos)
+    const combatSection = createPdfSection('Combate');
+    if (combatItems.length === 0) {
+      combatSection.appendChild(createPdfEl('p', 'pdf-empty-note', 'Nenhum ataque cadastrado.'));
+    } else {
+      const combatList = createPdfEl('div', 'pdf-combat-list');
+      combatItems.forEach((item) => {
+        const card = createPdfEl('article', 'pdf-combat-card');
+        const cardHead = createPdfEl('div', 'pdf-combat-head');
+
+        if (item.image) {
+          const thumb = document.createElement('img');
+          thumb.className = 'pdf-combat-thumb';
+          thumb.src = item.image;
+          thumb.alt = item.name || 'Imagem do ataque';
+          cardHead.appendChild(thumb);
+        }
+
+        const title = createPdfEl('h3', 'pdf-combat-name', item.name || 'Ataque sem nome');
+        cardHead.appendChild(title);
+
+        const legacyVal = calcCombatValue(item.atb, item.pts);
+        if (legacyVal !== '') {
+          cardHead.appendChild(createPdfEl('span', 'pdf-tag', `VALOR ${legacyVal}`));
+        }
+        card.appendChild(cardHead);
+
+        const metaGrid = createPdfEl('div', 'pdf-combat-meta');
+        const addCombatField = (lbl, val, full = false) => {
+          const cell = createPdfEl('div', `pdf-meta-cell${full ? ' pdf-meta-full' : ''}`);
+          cell.append(
+            createPdfEl('span', 'pdf-meta-label', lbl),
+            createPdfEl('span', 'pdf-meta-value', val !== '' && val !== undefined ? String(val) : '—')
+          );
+          metaGrid.appendChild(cell);
+        };
+
+        addCombatField('Dano', item.damage);
+        addCombatField('Crítico', item.crit);
+        addCombatField('Multiplicador', item.mult);
+        if (item.attackBonus) addCombatField('Ataque Bônus', item.attackBonus);
+        if (item.damageType) addCombatField('Tipo de Dano', item.damageType);
+        if (item.range) addCombatField('Alcance', item.range);
+        if (item.skill) addCombatField('Perícia', item.skill);
+        if (item.damageAttr) addCombatField('Atributo Dano', item.damageAttr);
+        if (item.atb || item.pts) {
+          addCombatField(
+            'ATB / Pts (Legado)',
+            `${item.atb || '—'} / ${item.pts || '0'}`
+          );
+        }
+        if (Array.isArray(item.extraDamages) && item.extraDamages.length > 0) {
+          const extraText = item.extraDamages.map((ed) => `${ed.damage} (${ed.type})`).join(' + ');
+          addCombatField('Danos Extras', extraText, true);
+        }
+        card.appendChild(metaGrid);
+
+        if (item.notes) {
+          const notesWrap = createPdfEl('div', 'pdf-combat-notes');
+          notesWrap.append(
+            createPdfEl('span', 'pdf-meta-label', 'Anotações'),
+            createPdfEl('p', 'pdf-pre-text', item.notes)
+          );
+          card.appendChild(notesWrap);
+        }
+
+        combatList.appendChild(card);
+      });
+      combatSection.appendChild(combatList);
+    }
+    pdfExportEl.appendChild(combatSection);
+
+    // 6. Inventário Completo + Dinheiro + Carga
+    const invSection = createPdfSection('Inventário');
+    const invSummary = createPdfEl('div', 'pdf-inv-summary');
+    const pesoTotalVal = document.getElementById('inv-peso-total')?.value || '0';
+    const pesoMaxVal = document.getElementById('inv-peso-max')?.value || String(getAttrValue('FOR') * 5);
+    const invStatusEl = document.getElementById('inv-status');
+    const invStatusText = invStatusEl?.textContent || 'Leve';
+    const isOverweight = invStatusEl?.classList.contains('status-pesado');
+    const dinheiroVal = String(fields['inv-dinheiro'] ?? '').trim();
+
+    const addInvPill = (lbl, val, badgeClass = '') => {
+      const pill = createPdfEl('div', 'pdf-inv-pill');
+      pill.appendChild(createPdfEl('span', 'pdf-meta-label', lbl));
+      if (badgeClass) {
+        pill.appendChild(createPdfEl('span', `pdf-status-badge ${badgeClass}`, val));
+      } else {
+        pill.appendChild(createPdfEl('strong', 'pdf-inv-pill-val', val));
+      }
+      invSummary.appendChild(pill);
+    };
+
+    addInvPill('Peso Total (kg)', pesoTotalVal);
+    addInvPill('Peso Máximo (kg)', pesoMaxVal);
+    addInvPill('Status', invStatusText, isOverweight ? 'status-pesado' : 'status-leve');
+    addInvPill('Dinheiro', dinheiroVal !== '' ? dinheiroVal : '0');
+    invSection.appendChild(invSummary);
+
+    if (inventoryItems.length === 0) {
+      invSection.appendChild(createPdfEl('p', 'pdf-empty-note', 'Nenhum item cadastrado.'));
+    } else {
+      const invTable = createPdfEl('table', 'pdf-table pdf-inv-table');
+      const thead = document.createElement('thead');
+      const headRow = document.createElement('tr');
+      [
+        { label: 'Item', cls: '' },
+        { label: 'Descrição / Efeito', cls: '' },
+        { label: 'Qtd', cls: 'pdf-col-num' },
+        { label: 'Status', cls: 'pdf-col-center' },
+        { label: 'Peso Unit. (kg)', cls: 'pdf-col-num' },
+        { label: 'Peso Total (kg)', cls: 'pdf-col-num' },
+      ].forEach(({ label, cls }) => {
+        headRow.appendChild(createPdfEl('th', cls, label));
+      });
+      thead.appendChild(headRow);
+      invTable.appendChild(thead);
+
+      const tbody = document.createElement('tbody');
+      inventoryItems.forEach((rec) => {
+        const status = normalizeInventoryStatus(rec.status);
+        const carried = isItemCarried(status);
+        const pesoUnitNum = parseDecimalValue(rec.pesoUnit);
+        const pesoTotalNum = calcItemTotalWeight(rec.qtd, rec.pesoUnit);
+
+        const tr = document.createElement('tr');
+        if (!carried) tr.className = 'pdf-row-stored';
+        tr.append(
+          createPdfEl('td', 'pdf-inv-item-name', rec.item || 'Item sem nome'),
+          createPdfEl('td', 'pdf-inv-item-desc', rec.descricao || '—'),
+          createPdfEl('td', 'pdf-col-num', rec.qtd !== '' ? rec.qtd : '1'),
+          createPdfEl(
+            'td',
+            'pdf-col-center',
+            carried ? status : `${status} (fora da carga)`
+          ),
+          createPdfEl(
+            'td',
+            'pdf-col-num',
+            Number.isFinite(pesoUnitNum) ? formatWeight(pesoUnitNum) : '0'
+          ),
+          createPdfEl('td', 'pdf-col-num pdf-col-strong', formatWeight(pesoTotalNum))
+        );
+        tbody.appendChild(tr);
+      });
+      invTable.appendChild(tbody);
+      invSection.appendChild(invTable);
+    }
+    pdfExportEl.appendChild(invSection);
+
+    // 7. Habilidades, Vantagens e Desvantagens
+    const habText = String(fields['habilidades-especiais'] || '').trim();
+    const vantText = String(fields['vantagens-desvantagens'] || '').trim();
+    if (habText || vantText) {
+      const habSection = createPdfSection('Habilidades, Vantagens e Desvantagens');
+      if (habText) {
+        const block = createPdfEl('div', 'pdf-text-block');
+        block.append(
+          createPdfEl('h3', 'pdf-block-title', 'Habilidades Especiais'),
+          createPdfEl('p', 'pdf-pre-text', habText)
+        );
+        habSection.appendChild(block);
+      }
+      if (vantText) {
+        const block = createPdfEl('div', 'pdf-text-block');
+        block.append(
+          createPdfEl('h3', 'pdf-block-title', 'Vantagens e Desvantagens'),
+          createPdfEl('p', 'pdf-pre-text', vantText)
+        );
+        habSection.appendChild(block);
+      }
+      pdfExportEl.appendChild(habSection);
+    }
+
+    // 8. Descrição e Anotações
+    const descFields = [
+      { id: 'nota-aparencia', label: 'Aparência' },
+      { id: 'nota-personalidade', label: 'Personalidade' },
+      { id: 'nota-historico', label: 'Histórico' },
+      { id: 'nota-objetivo', label: 'Objetivo' },
+      { id: 'nota-anotacoes', label: 'Anotações' },
+    ]
+      .map((f) => ({ label: f.label, value: String(fields[f.id] || '').trim() }))
+      .filter((f) => f.value !== '');
+
+    if (descFields.length > 0) {
+      const descSection = createPdfSection('Descrição e Anotações');
+      descFields.forEach(({ label, value }) => {
+        const block = createPdfEl('div', 'pdf-text-block');
+        block.append(
+          createPdfEl('h3', 'pdf-block-title', label),
+          createPdfEl('p', 'pdf-pre-text', value)
+        );
+        descSection.appendChild(block);
+      });
+      pdfExportEl.appendChild(descSection);
+    }
+  }
+
+  function clearPrintSheet() {
+    document.title = originalDocumentTitle;
+    if (pdfExportEl) {
+      pdfExportEl.innerHTML = '';
+    }
+  }
+
+  window.addEventListener('beforeprint', buildPrintSheet);
+  window.addEventListener('afterprint', clearPrintSheet);
+
   // ---------- Eventos da barra de ferramentas ----------
   document.getElementById('btn-print').addEventListener('click', () => {
+    buildPrintSheet();
     window.print();
   });
 
