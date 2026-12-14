@@ -6,7 +6,7 @@ A Ficha Online +2d6 é uma ferramenta digital criada para facilitar a criação,
 
 Gerencie seus personagens em um só lugar, acompanhe seus atributos, organize seu inventário e tenha suas informações de combate sempre à mão.
 
-**🌐 Acesse a aplicação:** https://utaldofael.github.io/ficha-2d6/
+**🌐 Acesse a aplicação:** https://ficha-2d6.vercel.app/
 
 ---
 
