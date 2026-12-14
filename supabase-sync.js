@@ -413,10 +413,12 @@
 
   // ---------- Sincronização com Supabase ----------
   async function syncActiveSheetToCloud() {
+    if (isDeletingAccount) return false;
     if (!currentUser || !activeSheetId || isLoadingRemoteSheet) return true;
 
     if (inFlightSyncPromise) {
       await inFlightSyncPromise;
+      if (isDeletingAccount) return false;
       if (!pendingSync) return true;
     }
 
@@ -471,7 +473,7 @@
     const ok = await inFlightSyncPromise;
 
     // Se novas edições chegaram durante o request anterior, sincroniza novamente para confirmar
-    if (ok && pendingSync && currentUser && activeSheetId) {
+    if (ok && pendingSync && currentUser && activeSheetId && !isDeletingAccount) {
       return syncActiveSheetToCloud();
     }
 
@@ -479,7 +481,7 @@
   }
 
   function scheduleCloudSave() {
-    if (!currentUser || !activeSheetId || isLoadingRemoteSheet) return;
+    if (isDeletingAccount || !currentUser || !activeSheetId || isLoadingRemoteSheet) return;
     pendingSync = true;
     setSyncStatus('Alterações pendentes...', 'saving');
     if (saveTimer) clearTimeout(saveTimer);
@@ -494,6 +496,7 @@
   }
 
   async function flushPendingSave() {
+    if (isDeletingAccount) return false;
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
@@ -501,9 +504,9 @@
     }
     if (inFlightSyncPromise) {
       const inFlightOk = await inFlightSyncPromise;
-      if (!inFlightOk) return false;
+      if (!inFlightOk || isDeletingAccount) return false;
     }
-    if (pendingSync && currentUser && activeSheetId) {
+    if (pendingSync && currentUser && activeSheetId && !isDeletingAccount) {
       return await syncActiveSheetToCloud();
     }
     return !pendingSync;
@@ -1322,6 +1325,8 @@
       case 'DELETE_PROFILE_FAILED':
       case 'DELETE_ACCOUNT_FAILED':
         return 'Não foi possível concluir a exclusão da conta. Tente novamente.';
+      case 'DELETE_DATA_CLEANUP_FAILED':
+        return 'A conta foi removida da autenticação, mas houve falha ao confirmar a limpeza final dos dados.';
       case 'INVALID_CONFIRMATION':
         return 'Digite exatamente EXCLUIR para confirmar.';
       case 'PASSWORD_REQUIRED':
@@ -1378,18 +1383,31 @@
       updateDeleteSubmitState();
       if (btnCancelDeleteAccount) btnCancelDeleteAccount.disabled = true;
       if (btnCloseDeleteAccountModal) btnCloseDeleteAccountModal.disabled = true;
-      showFeedback(deleteAccountFeedbackEl, 'Validando senha e excluindo conta permanentemente...', 'info');
+      showFeedback(deleteAccountFeedbackEl, 'Preparando exclusão e validando senha...', 'info');
 
-      // Pausa autosave pendente durante a exclusão para evitar chamadas concorrentes
+      // Cancela temporizador de autosave e bloqueia novas sincronizações durante a exclusão
+      const hadTimer = saveTimer !== null;
       if (saveTimer) {
         clearTimeout(saveTimer);
         saveTimer = null;
+      }
+      const hadPendingSync = pendingSync || hadTimer;
+      pendingSync = false;
+
+      // Se houver uma sincronização já em andamento, aguarda sua conclusão para evitar concorrência com a exclusão
+      if (inFlightSyncPromise) {
+        try {
+          await inFlightSyncPromise;
+        } catch {
+          // Ignora erro da sincronização antiga pois a conta será excluída
+        }
       }
 
       const deletedUserId = currentUser.id;
       let deletedSuccess = false;
 
       try {
+        showFeedback(deleteAccountFeedbackEl, 'Validando senha e excluindo conta permanentemente...', 'info');
         const { data: sessionData, error: sessionErr } = await sb.auth.getSession();
         const accessToken = sessionData && sessionData.session ? sessionData.session.access_token : '';
         if (sessionErr || !accessToken) {
@@ -1462,6 +1480,7 @@
       } finally {
         if (!deletedSuccess) {
           isDeletingAccount = false;
+          if (hadPendingSync) pendingSync = true;
           if (btnCancelDeleteAccount) btnCancelDeleteAccount.disabled = false;
           if (btnCloseDeleteAccountModal) btnCloseDeleteAccountModal.disabled = false;
           updateDeleteSubmitState();
@@ -1477,13 +1496,13 @@
 
   // Flush ao ocultar aba / reconectar internet
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') {
+    if (document.visibilityState === 'hidden' && !isDeletingAccount) {
       flushPendingSave();
     }
   });
 
   window.addEventListener('online', () => {
-    if (pendingSync && currentUser && activeSheetId) {
+    if (pendingSync && currentUser && activeSheetId && !isDeletingAccount) {
       syncActiveSheetToCloud();
     }
   });

@@ -109,41 +109,38 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  // 3. Exclusão administrativa dos dados vinculados exclusivamente ao usuário autenticado
+  // 3. Exclusão segura e idempotente vinculada exclusivamente ao usuário autenticado
   const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   const userId = authenticatedUser.id;
 
-  const { error: sheetsError } = await adminClient
-    .from("sheets")
-    .delete()
-    .eq("user_id", userId);
-
-  if (sheetsError) {
-    return jsonResponse(
-      { code: "DELETE_SHEETS_FAILED", error: "Falha ao excluir as fichas da conta." },
-      500
-    );
-  }
-
-  const { error: profileError } = await adminClient
-    .from("profiles")
-    .delete()
-    .eq("id", userId);
-
-  if (profileError) {
-    return jsonResponse(
-      { code: "DELETE_PROFILE_FAILED", error: "Falha ao excluir o perfil da conta." },
-      500
-    );
-  }
-
+  // Passo A: Exclui o usuário no Auth primeiro.
+  // Se falhar aqui, nenhum dado em public.sheets ou public.profiles foi apagado (evita conta sem fichas).
+  // Se tiver sucesso, ON DELETE CASCADE (auth.users -> profiles -> sheets) já remove tudo na mesma transação do Postgres.
   const { error: deleteUserError } = await adminClient.auth.admin.deleteUser(userId);
   if (deleteUserError) {
     return jsonResponse(
-      { code: "DELETE_ACCOUNT_FAILED", error: "Falha ao excluir o usuário da autenticação." },
+      {
+        code: "DELETE_ACCOUNT_FAILED",
+        error: "Não foi possível excluir a conta no serviço de autenticação. Seus dados foram preservados.",
+      },
+      500
+    );
+  }
+
+  // Passo B: Limpeza transacional idempotente (RPC restrita a service_role) para garantir zero resíduos em sheets/profiles.
+  const { error: cleanupError } = await adminClient.rpc("delete_user_account_data", {
+    p_user_id: userId,
+  });
+
+  if (cleanupError) {
+    return jsonResponse(
+      {
+        code: "DELETE_DATA_CLEANUP_FAILED",
+        error: "A conta foi removida da autenticação, mas houve falha ao confirmar a limpeza final dos dados.",
+      },
       500
     );
   }
