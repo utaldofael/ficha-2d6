@@ -73,6 +73,7 @@
   let activeRecoveryBackup = null;
   let isProcessingBackup = false;
   let isDeletingAccount = false;
+  let isDeletingSheet = false;
 
   function resolveDisplayName(user, profileName = '') {
     const fromProfile = String(profileName || '').trim();
@@ -413,12 +414,12 @@
 
   // ---------- Sincronização com Supabase ----------
   async function syncActiveSheetToCloud() {
-    if (isDeletingAccount) return false;
+    if (isDeletingAccount || isDeletingSheet) return false;
     if (!currentUser || !activeSheetId || isLoadingRemoteSheet) return true;
 
     if (inFlightSyncPromise) {
       await inFlightSyncPromise;
-      if (isDeletingAccount) return false;
+      if (isDeletingAccount || isDeletingSheet) return false;
       if (!pendingSync) return true;
     }
 
@@ -473,7 +474,7 @@
     const ok = await inFlightSyncPromise;
 
     // Se novas edições chegaram durante o request anterior, sincroniza novamente para confirmar
-    if (ok && pendingSync && currentUser && activeSheetId && !isDeletingAccount) {
+    if (ok && pendingSync && currentUser && activeSheetId && !isDeletingAccount && !isDeletingSheet) {
       return syncActiveSheetToCloud();
     }
 
@@ -481,7 +482,7 @@
   }
 
   function scheduleCloudSave() {
-    if (isDeletingAccount || !currentUser || !activeSheetId || isLoadingRemoteSheet) return;
+    if (isDeletingAccount || isDeletingSheet || !currentUser || !activeSheetId || isLoadingRemoteSheet) return;
     pendingSync = true;
     setSyncStatus('Alterações pendentes...', 'saving');
     if (saveTimer) clearTimeout(saveTimer);
@@ -496,7 +497,7 @@
   }
 
   async function flushPendingSave() {
-    if (isDeletingAccount) return false;
+    if (isDeletingAccount || isDeletingSheet) return false;
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
@@ -504,9 +505,9 @@
     }
     if (inFlightSyncPromise) {
       const inFlightOk = await inFlightSyncPromise;
-      if (!inFlightOk || isDeletingAccount) return false;
+      if (!inFlightOk || isDeletingAccount || isDeletingSheet) return false;
     }
-    if (pendingSync && currentUser && activeSheetId && !isDeletingAccount) {
+    if (pendingSync && currentUser && activeSheetId && !isDeletingAccount && !isDeletingSheet) {
       return await syncActiveSheetToCloud();
     }
     return !pendingSync;
@@ -527,8 +528,21 @@
   }
 
   async function openSheetById(sheetId) {
-    if (!currentUser || !sheetId) return;
-    await flushPendingSave();
+    if (!currentUser || !sheetId) return false;
+
+    // Protege contra perda de alterações pendentes antes de trocar de ficha
+    if (activeSheetId && activeSheetId !== sheetId && hasPendingChanges()) {
+      const synced = await flushPendingSave();
+      if (!synced) {
+        showFeedback(
+          sheetsFeedback,
+          'Não foi possível salvar as alterações da ficha atual. A troca foi cancelada para proteger seus dados.',
+          'error'
+        );
+        return false;
+      }
+    }
+
     setSyncStatus('Carregando ficha...', 'saving');
     isLoadingRemoteSheet = true;
 
@@ -553,10 +567,12 @@
 
       setSyncStatus('Salvo na nuvem', 'saved');
       if (!sheetsModal.hidden) renderSheetsList();
+      return true;
     } catch (err) {
       console.warn('Erro ao abrir ficha:', err);
       setSyncStatus('Erro ao carregar', 'error');
       showFeedback(sheetsFeedback, 'Não foi possível abrir a ficha selecionada.', 'error');
+      return false;
     } finally {
       isLoadingRemoteSheet = false;
     }
@@ -582,45 +598,81 @@
 
   async function handleCreateNewSheet() {
     if (!currentUser) return;
-    await flushPendingSave();
     showFeedback(sheetsFeedback, '');
+
+    if (activeSheetId && hasPendingChanges()) {
+      const synced = await flushPendingSave();
+      if (!synced) {
+        showFeedback(
+          sheetsFeedback,
+          'Não foi possível salvar as alterações da ficha atual. A criação da nova ficha foi cancelada.',
+          'error'
+        );
+        return;
+      }
+    }
+
     try {
-      bridge.resetSheetUI();
-      const emptyData = bridge.collectData();
-      const created = await createSheetInCloud('Nova Ficha', emptyData);
-      if (created) {
+      // Cria a nova ficha na nuvem ANTES de alterar ou limpar a interface atual
+      const created = await createSheetInCloud('Nova Ficha', {});
+      if (!created) return;
+
+      isLoadingRemoteSheet = true;
+      try {
         activeSheetId = created.id;
         saveActiveSheetPreference(currentUser.id, created.id);
+        bridge.resetSheetUI();
         bridge.saveLocalOnly();
-        setSyncStatus('Salvo na nuvem', 'saved');
-        renderSheetsList();
-        closeSheetsModal();
+      } finally {
+        isLoadingRemoteSheet = false;
       }
+
+      setSyncStatus('Salvo na nuvem', 'saved');
+      renderSheetsList();
+      closeSheetsModal();
     } catch (err) {
       console.warn('Erro ao criar ficha:', err);
-      showFeedback(sheetsFeedback, 'Não foi possível criar uma nova ficha.', 'error');
+      showFeedback(sheetsFeedback, 'Não foi possível criar uma nova ficha. Sua ficha atual foi mantida.', 'error');
     }
   }
 
   async function handleDuplicateCurrentSheet() {
     if (!currentUser) return;
-    await flushPendingSave();
     showFeedback(sheetsFeedback, '');
+
+    if (activeSheetId && hasPendingChanges()) {
+      const synced = await flushPendingSave();
+      if (!synced) {
+        showFeedback(
+          sheetsFeedback,
+          'Não foi possível salvar as alterações da ficha atual. A duplicação foi cancelada.',
+          'error'
+        );
+        return;
+      }
+    }
+
     try {
       const currentData = bridge.collectData();
       const copyName = `${bridge.getSheetName()} (Cópia)`;
-      if (currentData.fields) {
-        currentData.fields.nome = copyName;
-      }
-      const created = await createSheetInCloud(copyName, currentData);
+      const copyData = {
+        ...currentData,
+        fields: {
+          ...(currentData.fields || {}),
+          nome: copyName,
+        },
+      };
+      const created = await createSheetInCloud(copyName, copyData);
       if (created) {
-        await openSheetById(created.id);
+        const opened = await openSheetById(created.id);
         renderSheetsList();
-        showFeedback(sheetsFeedback, 'Ficha duplicada com sucesso!', 'success');
+        if (opened) {
+          showFeedback(sheetsFeedback, 'Ficha duplicada com sucesso!', 'success');
+        }
       }
     } catch (err) {
       console.warn('Erro ao duplicar ficha:', err);
-      showFeedback(sheetsFeedback, 'Não foi possível duplicar a ficha.', 'error');
+      showFeedback(sheetsFeedback, 'Não foi possível duplicar a ficha. A ficha original permanece intacta.', 'error');
     }
   }
 
@@ -631,23 +683,80 @@
     const trimmed = nextName.trim();
     if (!trimmed) return;
 
+    showFeedback(sheetsFeedback, '');
+
     try {
-      const { error } = await sb
-        .from('sheets')
-        .update({ name: trimmed })
-        .eq('id', sheet.id)
-        .eq('user_id', currentUser.id);
-
-      if (error) throw error;
-
-      sheetsCache = sheetsCache.map((s) => (s.id === sheet.id ? { ...s, name: trimmed } : s));
       if (sheet.id === activeSheetId) {
+        const updatedData = bridge.collectData();
+        updatedData.fields = {
+          ...(updatedData.fields || {}),
+          nome: trimmed,
+        };
+
+        const { data, error } = await sb
+          .from('sheets')
+          .update({ name: trimmed, data: updatedData })
+          .eq('id', sheet.id)
+          .eq('user_id', currentUser.id)
+          .select('id, name, updated_at')
+          .single();
+
+        if (error) throw error;
+
+        if (saveTimer) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+        }
+        pendingSync = false;
+
         const nomeInput = document.getElementById('nome');
         if (nomeInput) {
           nomeInput.value = trimmed;
-          bridge.saveLocalOnly();
         }
+        bridge.saveLocalOnly();
+
+        sheetsCache = sheetsCache.map((s) =>
+          s.id === sheet.id ? { ...s, name: data.name, updated_at: data.updated_at } : s
+        );
+        setSyncStatus('Salvo na nuvem', 'saved');
+      } else {
+        const { data: existingSheet, error: fetchErr } = await sb
+          .from('sheets')
+          .select('data')
+          .eq('id', sheet.id)
+          .eq('user_id', currentUser.id)
+          .single();
+
+        if (fetchErr) throw fetchErr;
+
+        const existingData =
+          existingSheet && existingSheet.data && typeof existingSheet.data === 'object'
+            ? existingSheet.data
+            : {};
+
+        const updatedInactiveData = {
+          ...existingData,
+          fields: {
+            ...(existingData.fields || {}),
+            nome: trimmed,
+          },
+        };
+
+        const { data, error } = await sb
+          .from('sheets')
+          .update({ name: trimmed, data: updatedInactiveData })
+          .eq('id', sheet.id)
+          .eq('user_id', currentUser.id)
+          .select('id, name, updated_at')
+          .single();
+
+        if (error) throw error;
+
+        sheetsCache = sheetsCache.map((s) =>
+          s.id === sheet.id ? { ...s, name: data.name, updated_at: data.updated_at } : s
+        );
       }
+
       renderSheetsList();
     } catch (err) {
       console.warn('Erro ao renomear ficha:', err);
@@ -658,6 +767,29 @@
   async function handleDeleteSheet(sheet) {
     if (!currentUser) return;
     if (!confirm(`Deseja excluir permanentemente a ficha "${sheet.name || 'sem nome'}"?`)) return;
+
+    showFeedback(sheetsFeedback, '');
+    const isDeletingActive = sheet.id === activeSheetId;
+    let hadPendingSync = false;
+
+    if (isDeletingActive) {
+      isDeletingSheet = true;
+      const hadTimer = saveTimer !== null;
+      if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+      }
+      hadPendingSync = pendingSync || hadTimer;
+      pendingSync = false;
+
+      if (inFlightSyncPromise) {
+        try {
+          await inFlightSyncPromise;
+        } catch {
+          // Ignora erro de sincronização anterior durante exclusão da ficha
+        }
+      }
+    }
 
     try {
       const { error } = await sb
@@ -670,23 +802,39 @@
 
       sheetsCache = sheetsCache.filter((s) => s.id !== sheet.id);
 
-      if (sheet.id === activeSheetId) {
+      if (isDeletingActive) {
         activeSheetId = null;
+        pendingSync = false;
+        isDeletingSheet = false;
+
         if (sheetsCache.length > 0) {
           await openSheetById(sheetsCache[0].id);
         } else {
-          bridge.resetSheetUI();
-          const created = await createSheetInCloud('Nova Ficha', bridge.collectData());
+          const created = await createSheetInCloud('Nova Ficha', {});
           if (created) {
-            activeSheetId = created.id;
-            saveActiveSheetPreference(currentUser.id, created.id);
+            isLoadingRemoteSheet = true;
+            try {
+              activeSheetId = created.id;
+              saveActiveSheetPreference(currentUser.id, created.id);
+              bridge.resetSheetUI();
+              bridge.saveLocalOnly();
+            } finally {
+              isLoadingRemoteSheet = false;
+            }
+            setSyncStatus('Salvo na nuvem', 'saved');
           }
         }
       }
       renderSheetsList();
     } catch (err) {
       console.warn('Erro ao excluir ficha:', err);
-      showFeedback(sheetsFeedback, 'Não foi possível excluir a ficha.', 'error');
+      if (isDeletingActive) {
+        isDeletingSheet = false;
+        if (hadPendingSync) pendingSync = true;
+      }
+      showFeedback(sheetsFeedback, 'Não foi possível excluir a ficha. Seus dados foram preservados.', 'error');
+    } finally {
+      isDeletingSheet = false;
     }
   }
 
@@ -753,8 +901,8 @@
         btnOpen.className = 'card-action-btn';
         btnOpen.textContent = 'Abrir';
         btnOpen.addEventListener('click', async () => {
-          await openSheetById(sheet.id);
-          closeSheetsModal();
+          const opened = await openSheetById(sheet.id);
+          if (opened) closeSheetsModal();
         });
         actions.appendChild(btnOpen);
       }
