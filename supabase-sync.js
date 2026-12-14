@@ -412,73 +412,100 @@
     }
   }
 
-  // ---------- Sincronização com Supabase ----------
+  // ---------- Sincronização com Supabase (pipeline único serializado) ----------
   async function syncActiveSheetToCloud() {
     if (isDeletingAccount || isDeletingSheet) return false;
     if (!currentUser || !activeSheetId || isLoadingRemoteSheet) return true;
 
+    // Se já existe um fluxo de sincronização ativo, aguarda essa única Promise centralizada.
+    // O loop interno drena automaticamente qualquer pendingSync marcado durante o envio.
     if (inFlightSyncPromise) {
-      await inFlightSyncPromise;
-      if (isDeletingAccount || isDeletingSheet) return false;
-      if (!pendingSync) return true;
+      return await inFlightSyncPromise;
     }
 
-    const runSync = async () => {
+    const drainSyncQueue = async () => {
       isSyncing = true;
-      let syncRevisionDirty = false;
-      const targetUserId = currentUser.id;
-      const targetSheetId = activeSheetId;
-
-      setSyncStatus('Salvando...', 'saving');
+      let targetUserId = null;
+      let targetSheetId = null;
 
       try {
-        const payload = bridge.collectData();
-        const name = bridge.getSheetName();
-        // Marca pendência como em envio; se houver nova edição durante o await,
-        // scheduleCloudSave() voltará pendingSync para true.
-        pendingSync = false;
+        while (
+          currentUser &&
+          activeSheetId &&
+          !isLoadingRemoteSheet &&
+          !isDeletingAccount &&
+          !isDeletingSheet
+        ) {
+          targetUserId = currentUser.id;
+          targetSheetId = activeSheetId;
 
-        const { data, error } = await sb
-          .from('sheets')
-          .update({ name, data: payload })
-          .eq('id', targetSheetId)
-          .eq('user_id', targetUserId)
-          .select('id, name, updated_at')
-          .single();
+          setSyncStatus('Salvando...', 'saving');
+          const payload = bridge.collectData();
+          const name = bridge.getSheetName();
 
-        if (error) throw error;
+          // Marca como em envio; qualquer edição ou renomeação durante o await voltará pendingSync para true
+          pendingSync = false;
 
-        // Atualiza nome/data no cache local da lista de fichas
-        sheetsCache = sheetsCache.map((s) =>
-          s.id === data.id ? { ...s, name: data.name, updated_at: data.updated_at } : s
-        );
-        if (!sheetsModal.hidden) renderSheetsList();
+          const { data, error } = await sb
+            .from('sheets')
+            .update({ name, data: payload })
+            .eq('id', targetSheetId)
+            .eq('user_id', targetUserId)
+            .select('id, name, updated_at')
+            .single();
 
-        syncRevisionDirty = pendingSync;
-        if (!syncRevisionDirty) {
-          setSyncStatus('Salvo na nuvem', 'saved');
+          if (error) throw error;
+
+          // Verifica se usuário ou ficha ativa mudaram durante o await do UPDATE
+          const sameUser = Boolean(currentUser && currentUser.id === targetUserId);
+          const sameSheet = sameUser && activeSheetId === targetSheetId;
+
+          if (!sameUser) {
+            return false;
+          }
+
+          // Atualiza apenas a entrada correspondente à ficha que foi salva no cache do mesmo usuário
+          sheetsCache = sheetsCache.map((s) =>
+            s.id === data.id ? { ...s, name: data.name, updated_at: data.updated_at } : s
+          );
+          if (!sheetsModal.hidden) renderSheetsList();
+
+          if (!sameSheet) {
+            // A ficha ativa mudou durante o request: não altera status nem estado da ficha atual
+            return false;
+          }
+
+          if (!pendingSync) {
+            setSyncStatus('Salvo na nuvem', 'saved');
+            return true;
+          }
         }
-        return !syncRevisionDirty;
+
+        if (isDeletingAccount || isDeletingSheet) return false;
+        return !pendingSync;
       } catch (err) {
         console.warn('Falha ao sincronizar com Supabase:', err);
-        pendingSync = true;
-        setSyncStatus(navigator.onLine ? 'Erro ao salvar' : 'Offline (salvo local)', 'error');
+        const stillSameContext = Boolean(
+          currentUser && currentUser.id === targetUserId && activeSheetId === targetSheetId
+        );
+        if (stillSameContext) {
+          pendingSync = true;
+          setSyncStatus(navigator.onLine ? 'Erro ao salvar' : 'Offline (salvo local)', 'error');
+        }
         return false;
       } finally {
         isSyncing = false;
-        inFlightSyncPromise = null;
       }
     };
 
-    inFlightSyncPromise = runSync();
-    const ok = await inFlightSyncPromise;
-
-    // Se novas edições chegaram durante o request anterior, sincroniza novamente para confirmar
-    if (ok && pendingSync && currentUser && activeSheetId && !isDeletingAccount && !isDeletingSheet) {
-      return syncActiveSheetToCloud();
-    }
-
-    return ok && !pendingSync;
+    let currentPromise = null;
+    currentPromise = drainSyncQueue().finally(() => {
+      if (inFlightSyncPromise === currentPromise) {
+        inFlightSyncPromise = null;
+      }
+    });
+    inFlightSyncPromise = currentPromise;
+    return await currentPromise;
   }
 
   function scheduleCloudSave() {
@@ -687,38 +714,33 @@
 
     try {
       if (sheet.id === activeSheetId) {
-        const updatedData = bridge.collectData();
-        updatedData.fields = {
-          ...(updatedData.fields || {}),
-          nome: trimmed,
-        };
-
-        const { data, error } = await sb
-          .from('sheets')
-          .update({ name: trimmed, data: updatedData })
-          .eq('id', sheet.id)
-          .eq('user_id', currentUser.id)
-          .select('id, name, updated_at')
-          .single();
-
-        if (error) throw error;
-
-        if (saveTimer) {
-          clearTimeout(saveTimer);
-          saveTimer = null;
-        }
-        pendingSync = false;
-
+        // Atualiza a interface e persiste localmente primeiro para nunca perder o novo nome em caso de falha
         const nomeInput = document.getElementById('nome');
         if (nomeInput) {
           nomeInput.value = trimmed;
         }
         bridge.saveLocalOnly();
 
-        sheetsCache = sheetsCache.map((s) =>
-          s.id === sheet.id ? { ...s, name: data.name, updated_at: data.updated_at } : s
-        );
-        setSyncStatus('Salvo na nuvem', 'saved');
+        // Cancela timer pendente e sinaliza pendência para o pipeline único de sincronização
+        if (saveTimer) {
+          clearTimeout(saveTimer);
+          saveTimer = null;
+        }
+        pendingSync = true;
+        setSyncStatus('Salvando...', 'saving');
+
+        // Aguarda o pipeline único (se já houver envio em andamento, ele drena esta renomeação na próxima iteração)
+        const synced = await syncActiveSheetToCloud();
+        if (!synced) {
+          sheetsCache = sheetsCache.map((s) => (s.id === sheet.id ? { ...s, name: trimmed } : s));
+          renderSheetsList();
+          showFeedback(
+            sheetsFeedback,
+            'O nome foi atualizado localmente, mas ainda não foi sincronizado com a nuvem.',
+            'error'
+          );
+          return;
+        }
       } else {
         const { data: existingSheet, error: fetchErr } = await sb
           .from('sheets')
