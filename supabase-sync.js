@@ -219,10 +219,15 @@
     }
   }
 
+  function getBackupTimestamp(savedAt) {
+    if (!savedAt || typeof savedAt !== 'string') return -1;
+    const ms = Date.parse(savedAt);
+    return Number.isFinite(ms) ? ms : -1;
+  }
+
   function getValidBackupsForUser(userId) {
     if (!userId) return [];
-    const results = [];
-    const seenSheetIds = new Set();
+    const bestBySheetId = new Map();
     const userSheetIds = new Set(sheetsCache.map((s) => s.id));
     const prefix = `${UNSYNCED_BACKUP_PREFIX}${userId}_`;
     const legacyKey = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
@@ -247,17 +252,22 @@
           if (typeof parsed.sheetId !== 'string' || !parsed.sheetId) return;
           if (!userSheetIds.has(parsed.sheetId)) return;
           if (!isValidBackupData(parsed.data)) return;
-          if (seenSheetIds.has(parsed.sheetId)) return;
 
-          seenSheetIds.add(parsed.sheetId);
-          results.push({
+          const timestamp = getBackupTimestamp(parsed.savedAt);
+          const candidate = {
             storageKey: key,
             userId,
             sheetId: parsed.sheetId,
             name: String(parsed.name || '').trim() || 'Ficha sem nome',
             data: parsed.data,
             savedAt: parsed.savedAt || '',
-          });
+            timestamp,
+          };
+
+          const existing = bestBySheetId.get(parsed.sheetId);
+          if (!existing || candidate.timestamp > existing.timestamp) {
+            bestBySheetId.set(parsed.sheetId, candidate);
+          }
         } catch {
           // Ignora backup corrompido sem apagar outros dados
         }
@@ -266,24 +276,50 @@
       console.warn('Erro ao consultar backups pendentes:', err);
     }
 
-    return results.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+    return Array.from(bestBySheetId.values()).sort((a, b) => b.timestamp - a.timestamp);
   }
 
   function clearUnsyncedBackup(userId, sheetId) {
-    if (!userId || !sheetId) return;
+    if (!userId || typeof userId !== 'string' || !sheetId || typeof sheetId !== 'string') {
+      return { ok: false, message: 'Conta ou ficha inválida para remover backup.' };
+    }
+
+    const primaryKey = getBackupStorageKey(userId, sheetId);
+    const legacyKey = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
+
     try {
-      localStorage.removeItem(getBackupStorageKey(userId, sheetId));
-      // Também limpa chave legada somente se pertencer exatamente a esta conta e ficha
-      const legacyKey = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
-      const rawLegacy = localStorage.getItem(legacyKey);
-      if (rawLegacy) {
-        const parsed = JSON.parse(rawLegacy);
-        if (parsed && (!parsed.userId || parsed.userId === userId) && parsed.sheetId === sheetId) {
-          localStorage.removeItem(legacyKey);
+      if (localStorage.getItem(primaryKey) !== null) {
+        localStorage.removeItem(primaryKey);
+        if (localStorage.getItem(primaryKey) !== null) {
+          return { ok: false, message: 'Não foi possível confirmar a remoção do backup local.' };
         }
       }
-    } catch {
-      // Ignora erro de leitura/limpeza
+
+      // Também remove chave legada somente se pertencer exatamente a esta conta e ficha
+      const rawLegacy = localStorage.getItem(legacyKey);
+      if (rawLegacy !== null) {
+        let legacyMatches = false;
+        try {
+          const parsed = JSON.parse(rawLegacy);
+          legacyMatches = Boolean(
+            parsed && (!parsed.userId || parsed.userId === userId) && parsed.sheetId === sheetId
+          );
+        } catch {
+          legacyMatches = false;
+        }
+
+        if (legacyMatches) {
+          localStorage.removeItem(legacyKey);
+          if (localStorage.getItem(legacyKey) !== null) {
+            return { ok: false, message: 'Não foi possível confirmar a remoção do backup local legado.' };
+          }
+        }
+      }
+
+      return { ok: true };
+    } catch (err) {
+      console.warn('Falha ao remover backup local:', err);
+      return { ok: false, message: 'Erro ao remover o backup local no navegador.' };
     }
   }
 
@@ -888,8 +924,17 @@
         return;
       }
 
-      // Somente após confirmação de sincronização bem-sucedida, remove o backup
-      clearUnsyncedBackup(currentUser.id, backup.sheetId);
+      // Somente após confirmação de sincronização bem-sucedida, tenta remover o backup e confirma a remoção
+      const clearRes = clearUnsyncedBackup(currentUser.id, backup.sheetId);
+      if (!clearRes.ok) {
+        showFeedback(
+          backupFeedbackEl,
+          'Os dados foram sincronizados com a nuvem, mas não foi possível remover o backup local. O backup ainda permanece salvo neste navegador.',
+          'error'
+        );
+        return;
+      }
+
       showFeedback(backupFeedbackEl, 'Alterações recuperadas e sincronizadas com sucesso!', 'success');
 
       setTimeout(() => {
@@ -925,7 +970,17 @@
     );
     if (!confirmed) return;
 
-    clearUnsyncedBackup(currentUser.id, backup.sheetId);
+    const clearRes = clearUnsyncedBackup(currentUser.id, backup.sheetId);
+    if (!clearRes.ok) {
+      showFeedback(
+        backupFeedbackEl,
+        clearRes.message || 'Não foi possível descartar o backup local. Tente novamente.',
+        'error'
+      );
+      return;
+    }
+
+    showFeedback(backupFeedbackEl, 'Backup descartado com sucesso.', 'success');
     const remaining = getValidBackupsForUser(currentUser.id);
     if (remaining.length > 0) {
       openBackupModal(remaining[0]);
