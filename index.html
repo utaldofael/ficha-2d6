@@ -521,6 +521,16 @@
           </div>
         </form>
 
+        <div class="logout-sync-warning" id="logout-sync-warning" hidden>
+          <p class="logout-warning-text">
+            Não foi possível sincronizar suas alterações recentes com a nuvem. Você continua conectado para evitar perda de dados.
+          </p>
+          <div class="logout-warning-actions">
+            <button type="button" class="btn-primary" id="btn-logout-retry">Tentar novamente</button>
+            <button type="button" class="btn-secondary btn-danger-outline" id="btn-logout-force">Sair mesmo assim</button>
+          </div>
+        </div>
+
         <div class="modal-footer-actions">
           <button type="button" class="btn-secondary btn-danger-outline" id="btn-logout">Sair da conta</button>
         </div>

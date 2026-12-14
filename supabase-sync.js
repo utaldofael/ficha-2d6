@@ -2,6 +2,7 @@
   const MIGRATED_USERS_KEY = 'ficha_2d6_migrated_users';
   const ACTIVE_SHEET_PREFIX = 'ficha_2d6_active_sheet_';
   const CLOUD_SESSION_CACHE_KEY = 'ficha_2d6_cloud_session_cache';
+  const UNSYNCED_BACKUP_PREFIX = 'ficha_2d6_unsynced_backup_';
   const AUTOSAVE_DELAY_MS = 1000;
 
   const bridge = window.Ficha2d6Bridge;
@@ -19,6 +20,9 @@
   const accountFeedback = document.getElementById('account-feedback');
   const accountDisplayNameEl = document.getElementById('account-display-name');
   const updatePasswordForm = document.getElementById('auth-update-password-form');
+  const logoutSyncWarningEl = document.getElementById('logout-sync-warning');
+  const btnLogoutRetry = document.getElementById('btn-logout-retry');
+  const btnLogoutForce = document.getElementById('btn-logout-force');
   const btnLogout = document.getElementById('btn-logout');
 
   // Elementos do modal de fichas
@@ -44,6 +48,7 @@
   let saveTimer = null;
   let pendingSync = false;
   let isSyncing = false;
+  let inFlightSyncPromise = null;
   let isLoadingRemoteSheet = false;
 
   function resolveDisplayName(user, profileName = '') {
@@ -144,6 +149,40 @@
     }
   }
 
+  function saveUnsyncedBackup(userId, sheetId) {
+    if (!userId || !sheetId) return;
+    try {
+      const backup = {
+        sheetId,
+        name: bridge.getSheetName(),
+        data: bridge.collectData(),
+        savedAt: new Date().toISOString(),
+      };
+      localStorage.setItem(`${UNSYNCED_BACKUP_PREFIX}${userId}`, JSON.stringify(backup));
+    } catch (err) {
+      console.warn('Não foi possível preservar backup local pendente:', err);
+    }
+  }
+
+  function clearUnsyncedBackup(userId, sheetId) {
+    if (!userId) return;
+    try {
+      const key = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
+      const raw = localStorage.getItem(key);
+      if (!raw) return;
+      if (!sheetId) {
+        localStorage.removeItem(key);
+        return;
+      }
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.sheetId === sheetId) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignora erro de leitura/limpeza
+    }
+  }
+
   // ---------- Garante e sincroniza profile/display_name do usuário ----------
   async function ensureProfile(user) {
     if (!user) return 'Jogador';
@@ -193,47 +232,71 @@
 
   // ---------- Sincronização com Supabase ----------
   async function syncActiveSheetToCloud() {
-    if (!currentUser || !activeSheetId || isLoadingRemoteSheet) return;
-    if (isSyncing) {
-      pendingSync = true;
-      return;
+    if (!currentUser || !activeSheetId || isLoadingRemoteSheet) return true;
+
+    if (inFlightSyncPromise) {
+      await inFlightSyncPromise;
+      if (!pendingSync) return true;
     }
 
-    isSyncing = true;
-    pendingSync = false;
-    setSyncStatus('Salvando...', 'saving');
+    const runSync = async () => {
+      isSyncing = true;
+      let syncRevisionDirty = false;
+      const targetUserId = currentUser.id;
+      const targetSheetId = activeSheetId;
 
-    try {
-      const payload = bridge.collectData();
-      const name = bridge.getSheetName();
+      setSyncStatus('Salvando...', 'saving');
 
-      const { data, error } = await sb
-        .from('sheets')
-        .update({ name, data: payload })
-        .eq('id', activeSheetId)
-        .eq('user_id', currentUser.id)
-        .select('id, name, updated_at')
-        .single();
+      try {
+        const payload = bridge.collectData();
+        const name = bridge.getSheetName();
+        // Marca pendência como em envio; se houver nova edição durante o await,
+        // scheduleCloudSave() voltará pendingSync para true.
+        pendingSync = false;
 
-      if (error) throw error;
+        const { data, error } = await sb
+          .from('sheets')
+          .update({ name, data: payload })
+          .eq('id', targetSheetId)
+          .eq('user_id', targetUserId)
+          .select('id, name, updated_at')
+          .single();
 
-      // Atualiza nome/data no cache local da lista de fichas
-      sheetsCache = sheetsCache.map((s) =>
-        s.id === data.id ? { ...s, name: data.name, updated_at: data.updated_at } : s
-      );
-      if (!sheetsModal.hidden) renderSheetsList();
+        if (error) throw error;
 
-      setSyncStatus('Salvo na nuvem', 'saved');
-    } catch (err) {
-      console.warn('Falha ao sincronizar com Supabase:', err);
-      pendingSync = true;
-      setSyncStatus(navigator.onLine ? 'Erro ao salvar' : 'Offline (salvo local)', 'error');
-    } finally {
-      isSyncing = false;
-      if (pendingSync && navigator.onLine) {
-        scheduleCloudSave();
+        // Atualiza nome/data no cache local da lista de fichas
+        sheetsCache = sheetsCache.map((s) =>
+          s.id === data.id ? { ...s, name: data.name, updated_at: data.updated_at } : s
+        );
+        if (!sheetsModal.hidden) renderSheetsList();
+
+        clearUnsyncedBackup(targetUserId, targetSheetId);
+
+        syncRevisionDirty = pendingSync;
+        if (!syncRevisionDirty) {
+          setSyncStatus('Salvo na nuvem', 'saved');
+        }
+        return !syncRevisionDirty;
+      } catch (err) {
+        console.warn('Falha ao sincronizar com Supabase:', err);
+        pendingSync = true;
+        setSyncStatus(navigator.onLine ? 'Erro ao salvar' : 'Offline (salvo local)', 'error');
+        return false;
+      } finally {
+        isSyncing = false;
+        inFlightSyncPromise = null;
       }
+    };
+
+    inFlightSyncPromise = runSync();
+    const ok = await inFlightSyncPromise;
+
+    // Se novas edições chegaram durante o request anterior, sincroniza novamente para confirmar
+    if (ok && pendingSync && currentUser && activeSheetId) {
+      return syncActiveSheetToCloud();
     }
+
+    return ok && !pendingSync;
   }
 
   function scheduleCloudSave() {
@@ -247,14 +310,24 @@
     }, AUTOSAVE_DELAY_MS);
   }
 
+  function hasPendingChanges() {
+    return Boolean(pendingSync || saveTimer !== null || isSyncing || inFlightSyncPromise);
+  }
+
   async function flushPendingSave() {
     if (saveTimer) {
       clearTimeout(saveTimer);
       saveTimer = null;
+      pendingSync = true;
+    }
+    if (inFlightSyncPromise) {
+      const inFlightOk = await inFlightSyncPromise;
+      if (!inFlightOk) return false;
     }
     if (pendingSync && currentUser && activeSheetId) {
-      await syncActiveSheetToCloud();
+      return await syncActiveSheetToCloud();
     }
+    return !pendingSync;
   }
 
   // ---------- Operações CRUD de Fichas ----------
@@ -641,10 +714,12 @@
       return;
     }
     showFeedback(accountFeedback, '');
+    if (logoutSyncWarningEl) logoutSyncWarningEl.hidden = true;
     if (authModal) authModal.hidden = false;
   }
 
   function closeAuthModal() {
+    if (logoutSyncWarningEl) logoutSyncWarningEl.hidden = true;
     if (authModal) authModal.hidden = true;
   }
 
@@ -723,36 +798,104 @@
     });
   }
 
-  // Logout
+  // Logout com proteção de alterações pendentes
+  function setLogoutControlsDisabled(disabled) {
+    if (btnLogout) btnLogout.disabled = disabled;
+    if (btnLogoutRetry) btnLogoutRetry.disabled = disabled;
+    if (btnLogoutForce) btnLogoutForce.disabled = disabled;
+  }
+
+  async function performSignOut({ preserveUnsynced = false } = {}) {
+    const signingOutUserId = currentUser ? currentUser.id : null;
+    const signingOutSheetId = activeSheetId;
+
+    if (preserveUnsynced && signingOutUserId && signingOutSheetId) {
+      // Garante cópia mais recente preservada sob chave exclusiva desta conta
+      bridge.saveLocalOnly();
+      saveUnsyncedBackup(signingOutUserId, signingOutSheetId);
+    }
+
+    let signedOut = false;
+    try {
+      const { error } = await sb.auth.signOut();
+      if (error) {
+        const localRes = await sb.auth.signOut({ scope: 'local' });
+        if (!localRes.error) signedOut = true;
+      } else {
+        signedOut = true;
+      }
+    } catch (err) {
+      console.warn('Erro ao encerrar sessão remotamente, aplicando signOut local:', err);
+      try {
+        const localRes = await sb.auth.signOut({ scope: 'local' });
+        if (!localRes.error) signedOut = true;
+      } catch (localErr) {
+        console.warn('Falha ao encerrar sessão local:', localErr);
+      }
+    }
+
+    if (!signedOut) {
+      showFeedback(
+        accountFeedback,
+        'Não foi possível encerrar a sessão agora. Você continua conectado.',
+        'error'
+      );
+      return false;
+    }
+
+    // Só limpa o cache ativo e a tela DEPOIS de o logout ser confirmado
+    if (currentUser) {
+      handleSignedOut();
+    }
+    closeAuthModal();
+    return true;
+  }
+
+  async function attemptLogoutWithSync() {
+    if (!currentUser) return;
+    setLogoutControlsDisabled(true);
+    if (logoutSyncWarningEl) logoutSyncWarningEl.hidden = true;
+
+    try {
+      if (hasPendingChanges()) {
+        showFeedback(accountFeedback, 'Sincronizando alterações pendentes...', 'info');
+        const synced = await flushPendingSave();
+        if (!synced) {
+          showFeedback(accountFeedback, '');
+          if (logoutSyncWarningEl) logoutSyncWarningEl.hidden = false;
+          return;
+        }
+      }
+
+      showFeedback(accountFeedback, 'Encerrando sessão...', 'info');
+      await performSignOut({ preserveUnsynced: false });
+    } finally {
+      setLogoutControlsDisabled(false);
+    }
+  }
+
   if (btnLogout) {
-    btnLogout.addEventListener('click', async () => {
-      btnLogout.disabled = true;
+    btnLogout.addEventListener('click', attemptLogoutWithSync);
+  }
+
+  if (btnLogoutRetry) {
+    btnLogoutRetry.addEventListener('click', attemptLogoutWithSync);
+  }
+
+  if (btnLogoutForce) {
+    btnLogoutForce.addEventListener('click', async () => {
+      if (!currentUser) return;
+      const confirmed = confirm(
+        'Suas alterações recentes ainda não foram sincronizadas com a nuvem e podem não estar disponíveis em outros dispositivos.\n\nUma cópia local será preservada apenas para esta conta neste navegador. Deseja sair mesmo assim?'
+      );
+      if (!confirmed) return;
+
+      setLogoutControlsDisabled(true);
       showFeedback(accountFeedback, 'Encerrando sessão...', 'info');
       try {
-        try {
-          await flushPendingSave();
-        } catch (flushErr) {
-          console.warn('Não foi possível sincronizar alterações pendentes antes do logout:', flushErr);
-        }
-
-        const { error } = await sb.auth.signOut();
-        if (error) {
-          // Fallback local para garantir que a sessão e os dados privados sejam limpos mesmo sem internet
-          await sb.auth.signOut({ scope: 'local' });
-        }
-      } catch (err) {
-        console.warn('Erro ao encerrar sessão remotamente, aplicando limpeza local:', err);
-        try {
-          await sb.auth.signOut({ scope: 'local' });
-        } catch {
-          // Ignora falha secundária
-        }
+        await performSignOut({ preserveUnsynced: true });
       } finally {
-        if (currentUser) {
-          handleSignedOut();
-        }
-        closeAuthModal();
-        btnLogout.disabled = false;
+        setLogoutControlsDisabled(false);
       }
     });
   }

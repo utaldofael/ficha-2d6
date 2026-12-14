@@ -1275,6 +1275,36 @@ textarea:focus {
   justify-content: flex-end;
 }
 
+.logout-sync-warning {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--panel-alt);
+  border: 1px solid #991b1b;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.logout-sync-warning[hidden] {
+  display: none;
+}
+
+.logout-warning-text {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #f87171;
+  font-weight: 600;
+}
+
+.logout-warning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
 .modal-feedback {
   margin: 0 0 10px;
   padding: 8px 10px;
