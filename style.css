@@ -1305,6 +1305,13 @@ textarea:focus {
   gap: 8px;
 }
 
+.backup-recovery-msg {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
 .modal-feedback {
   margin: 0 0 10px;
   padding: 8px 10px;

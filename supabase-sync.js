@@ -33,6 +33,15 @@
   const sheetsFeedback = document.getElementById('sheets-feedback');
   const sheetsListEl = document.getElementById('sheets-list');
 
+  // Elementos do modal de recuperação de backup
+  const backupModal = document.getElementById('backup-recovery-modal');
+  const btnCloseBackupModal = document.getElementById('btn-close-backup-modal');
+  const backupSheetNameEl = document.getElementById('backup-sheet-name');
+  const backupSavedAtEl = document.getElementById('backup-saved-at');
+  const backupFeedbackEl = document.getElementById('backup-recovery-feedback');
+  const btnRecoverBackup = document.getElementById('btn-recover-backup');
+  const btnDiscardBackup = document.getElementById('btn-discard-backup');
+
   // Se o SDK CDN não carregou (ex.: usuário sem internet), mantém modo 100% local
   const sb = supaConfig.createClient();
   if (!sb) {
@@ -50,6 +59,8 @@
   let isSyncing = false;
   let inFlightSyncPromise = null;
   let isLoadingRemoteSheet = false;
+  let activeRecoveryBackup = null;
+  let isProcessingBackup = false;
 
   function resolveDisplayName(user, profileName = '') {
     const fromProfile = String(profileName || '').trim();
@@ -149,34 +160,127 @@
     }
   }
 
+  function getBackupStorageKey(userId, sheetId) {
+    return `${UNSYNCED_BACKUP_PREFIX}${userId}_${sheetId}`;
+  }
+
+  function isValidBackupData(data) {
+    return Boolean(data && typeof data === 'object' && !Array.isArray(data) && Object.keys(data).length > 0);
+  }
+
   function saveUnsyncedBackup(userId, sheetId) {
-    if (!userId || !sheetId) return;
+    if (!currentUser || !userId || currentUser.id !== userId) {
+      return { ok: false, isQuota: false, message: 'Usuário autenticado inválido para criar backup.' };
+    }
+    if (!sheetId || typeof sheetId !== 'string') {
+      return { ok: false, isQuota: false, message: 'Nenhuma ficha ativa encontrada para criar backup.' };
+    }
+
+    let collected;
     try {
-      const backup = {
-        sheetId,
-        name: bridge.getSheetName(),
-        data: bridge.collectData(),
-        savedAt: new Date().toISOString(),
-      };
-      localStorage.setItem(`${UNSYNCED_BACKUP_PREFIX}${userId}`, JSON.stringify(backup));
+      collected = bridge.collectData();
+    } catch (err) {
+      console.warn('Falha ao coletar dados da ficha para backup:', err);
+      return { ok: false, isQuota: false, message: 'Não foi possível coletar os dados atuais da ficha.' };
+    }
+
+    if (!isValidBackupData(collected)) {
+      return { ok: false, isQuota: false, message: 'Dados da ficha inválidos ou vazios para backup.' };
+    }
+
+    const key = getBackupStorageKey(userId, sheetId);
+    const payload = {
+      userId,
+      sheetId,
+      name: bridge.getSheetName(),
+      data: collected,
+      savedAt: new Date().toISOString(),
+    };
+
+    try {
+      const serialized = JSON.stringify(payload);
+      localStorage.setItem(key, serialized);
+      // Confirma que o backup foi efetivamente gravado
+      const verified = localStorage.getItem(key);
+      if (!verified || verified !== serialized) {
+        return { ok: false, isQuota: false, message: 'Não foi possível confirmar a gravação do backup local.' };
+      }
+      return { ok: true, key };
     } catch (err) {
       console.warn('Não foi possível preservar backup local pendente:', err);
+      const isQuota = Boolean(err && err.name === 'QuotaExceededError');
+      return {
+        ok: false,
+        isQuota,
+        message: isQuota
+          ? 'Limite de armazenamento local atingido. Não foi possível salvar o backup local.'
+          : 'Erro ao gravar o backup local no navegador.',
+      };
     }
   }
 
-  function clearUnsyncedBackup(userId, sheetId) {
-    if (!userId) return;
+  function getValidBackupsForUser(userId) {
+    if (!userId) return [];
+    const results = [];
+    const seenSheetIds = new Set();
+    const userSheetIds = new Set(sheetsCache.map((s) => s.id));
+    const prefix = `${UNSYNCED_BACKUP_PREFIX}${userId}_`;
+    const legacyKey = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
+
     try {
-      const key = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
-      const raw = localStorage.getItem(key);
-      if (!raw) return;
-      if (!sheetId) {
-        localStorage.removeItem(key);
-        return;
+      const candidateKeys = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const key = localStorage.key(i);
+        if (!key) continue;
+        if (key.startsWith(prefix) || key === legacyKey) {
+          candidateKeys.push(key);
+        }
       }
-      const parsed = JSON.parse(raw);
-      if (parsed && parsed.sheetId === sheetId) {
-        localStorage.removeItem(key);
+
+      candidateKeys.forEach((key) => {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (!parsed || typeof parsed !== 'object') return;
+          if (parsed.userId && parsed.userId !== userId) return;
+          if (typeof parsed.sheetId !== 'string' || !parsed.sheetId) return;
+          if (!userSheetIds.has(parsed.sheetId)) return;
+          if (!isValidBackupData(parsed.data)) return;
+          if (seenSheetIds.has(parsed.sheetId)) return;
+
+          seenSheetIds.add(parsed.sheetId);
+          results.push({
+            storageKey: key,
+            userId,
+            sheetId: parsed.sheetId,
+            name: String(parsed.name || '').trim() || 'Ficha sem nome',
+            data: parsed.data,
+            savedAt: parsed.savedAt || '',
+          });
+        } catch {
+          // Ignora backup corrompido sem apagar outros dados
+        }
+      });
+    } catch (err) {
+      console.warn('Erro ao consultar backups pendentes:', err);
+    }
+
+    return results.sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)));
+  }
+
+  function clearUnsyncedBackup(userId, sheetId) {
+    if (!userId || !sheetId) return;
+    try {
+      localStorage.removeItem(getBackupStorageKey(userId, sheetId));
+      // Também limpa chave legada somente se pertencer exatamente a esta conta e ficha
+      const legacyKey = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
+      const rawLegacy = localStorage.getItem(legacyKey);
+      if (rawLegacy) {
+        const parsed = JSON.parse(rawLegacy);
+        if (parsed && (!parsed.userId || parsed.userId === userId) && parsed.sheetId === sheetId) {
+          localStorage.removeItem(legacyKey);
+        }
       }
     } catch {
       // Ignora erro de leitura/limpeza
@@ -269,8 +373,6 @@
           s.id === data.id ? { ...s, name: data.name, updated_at: data.updated_at } : s
         );
         if (!sheetsModal.hidden) renderSheetsList();
-
-        clearUnsyncedBackup(targetUserId, targetSheetId);
 
         syncRevisionDirty = pendingSync;
         if (!syncRevisionDirty) {
@@ -663,6 +765,9 @@
         }
         setSyncStatus('Salvo na nuvem', 'saved');
       }
+
+      // Verifica backups não sincronizados de sessões anteriores desta conta
+      checkPendingBackupsForCurrentUser();
     } catch (err) {
       console.warn('Erro ao inicializar sessão na nuvem:', err);
       setSyncStatus('Erro de conexão', 'error');
@@ -688,8 +793,153 @@
     updateAuthUI();
     setSyncStatus('');
     closeSheetsModal();
+    closeBackupModal();
     bridge.resetSheetUI();
     bridge.loadLocal();
+  }
+
+  // ---------- Recuperação de Backups Pendentes ----------
+  function setBackupControlsDisabled(disabled) {
+    if (btnRecoverBackup) btnRecoverBackup.disabled = disabled;
+    if (btnDiscardBackup) btnDiscardBackup.disabled = disabled;
+    if (btnCloseBackupModal) btnCloseBackupModal.disabled = disabled;
+  }
+
+  function openBackupModal(backup) {
+    if (!backupModal || !backup) return;
+    activeRecoveryBackup = backup;
+    const sheetMeta = sheetsCache.find((s) => s.id === backup.sheetId);
+    const displayName = (sheetMeta && sheetMeta.name) || backup.name || 'Ficha sem nome';
+    if (backupSheetNameEl) backupSheetNameEl.textContent = displayName;
+    if (backupSavedAtEl) {
+      backupSavedAtEl.textContent = backup.savedAt
+        ? `Backup salvo em ${formatDate(backup.savedAt)}`
+        : 'Backup de sessão anterior';
+    }
+    showFeedback(backupFeedbackEl, '');
+    setBackupControlsDisabled(false);
+    backupModal.hidden = false;
+  }
+
+  function closeBackupModal() {
+    activeRecoveryBackup = null;
+    if (backupModal) backupModal.hidden = true;
+    showFeedback(backupFeedbackEl, '');
+  }
+
+  function checkPendingBackupsForCurrentUser() {
+    if (!currentUser) return;
+    const backups = getValidBackupsForUser(currentUser.id);
+    if (backups.length > 0) {
+      openBackupModal(backups[0]);
+    } else {
+      closeBackupModal();
+    }
+  }
+
+  async function handleRecoverBackup() {
+    if (!currentUser || !activeRecoveryBackup || isProcessingBackup) return;
+    const backup = activeRecoveryBackup;
+
+    if (backup.userId !== currentUser.id) {
+      showFeedback(backupFeedbackEl, 'Este backup não pertence à conta atual.', 'error');
+      return;
+    }
+
+    isProcessingBackup = true;
+    setBackupControlsDisabled(true);
+    showFeedback(backupFeedbackEl, 'Recuperando e sincronizando alterações...', 'info');
+
+    try {
+      // Garante que o backup será aplicado exclusivamente à ficha correspondente
+      if (activeSheetId !== backup.sheetId) {
+        await openSheetById(backup.sheetId);
+      }
+
+      if (activeSheetId !== backup.sheetId) {
+        showFeedback(
+          backupFeedbackEl,
+          'Não foi possível abrir a ficha correspondente para aplicar o backup. O backup foi preservado.',
+          'error'
+        );
+        return;
+      }
+
+      // Aplicação idempotente: reseta a UI antes de aplicar o snapshot completo do backup
+      isLoadingRemoteSheet = true;
+      try {
+        bridge.resetSheetUI();
+        bridge.applyData(backup.data);
+        bridge.saveLocalOnly();
+      } finally {
+        isLoadingRemoteSheet = false;
+      }
+
+      // Marca como pendente e sincroniza com a nuvem antes de apagar o backup
+      pendingSync = true;
+      const synced = await syncActiveSheetToCloud();
+
+      if (!synced) {
+        showFeedback(
+          backupFeedbackEl,
+          'As alterações foram restauradas na ficha, mas não foi possível sincronizar com a nuvem agora. O backup foi preservado.',
+          'error'
+        );
+        return;
+      }
+
+      // Somente após confirmação de sincronização bem-sucedida, remove o backup
+      clearUnsyncedBackup(currentUser.id, backup.sheetId);
+      showFeedback(backupFeedbackEl, 'Alterações recuperadas e sincronizadas com sucesso!', 'success');
+
+      setTimeout(() => {
+        if (!currentUser) return;
+        const remaining = getValidBackupsForUser(currentUser.id);
+        if (remaining.length > 0) {
+          openBackupModal(remaining[0]);
+        } else {
+          closeBackupModal();
+        }
+      }, 900);
+    } catch (err) {
+      console.warn('Falha ao recuperar backup:', err);
+      showFeedback(
+        backupFeedbackEl,
+        'Ocorreu um erro ao recuperar o backup. Seus dados existentes e o backup foram preservados.',
+        'error'
+      );
+    } finally {
+      isProcessingBackup = false;
+      setBackupControlsDisabled(false);
+    }
+  }
+
+  function handleDiscardBackup() {
+    if (!currentUser || !activeRecoveryBackup || isProcessingBackup) return;
+    const backup = activeRecoveryBackup;
+
+    if (backup.userId !== currentUser.id) return;
+
+    const confirmed = confirm(
+      `Tem certeza que deseja descartar o backup da ficha "${backup.name}"?\n\nAs alterações não sincronizadas desta sessão anterior serão perdidas permanentemente.`
+    );
+    if (!confirmed) return;
+
+    clearUnsyncedBackup(currentUser.id, backup.sheetId);
+    const remaining = getValidBackupsForUser(currentUser.id);
+    if (remaining.length > 0) {
+      openBackupModal(remaining[0]);
+    } else {
+      closeBackupModal();
+    }
+  }
+
+  if (btnRecoverBackup) btnRecoverBackup.addEventListener('click', handleRecoverBackup);
+  if (btnDiscardBackup) btnDiscardBackup.addEventListener('click', handleDiscardBackup);
+  if (btnCloseBackupModal) {
+    btnCloseBackupModal.addEventListener('click', () => {
+      if (!isProcessingBackup) closeBackupModal();
+    });
   }
 
   function updateAuthUI() {
@@ -810,9 +1060,17 @@
     const signingOutSheetId = activeSheetId;
 
     if (preserveUnsynced && signingOutUserId && signingOutSheetId) {
-      // Garante cópia mais recente preservada sob chave exclusiva desta conta
       bridge.saveLocalOnly();
-      saveUnsyncedBackup(signingOutUserId, signingOutSheetId);
+      const backupRes = saveUnsyncedBackup(signingOutUserId, signingOutSheetId);
+      if (!backupRes.ok) {
+        const forceWithoutBackup = confirm(
+          `${backupRes.message}\n\nSe você sair agora, as alterações não sincronizadas poderão ser perdidas. Deseja sair mesmo sem backup local?`
+        );
+        if (!forceWithoutBackup) {
+          showFeedback(accountFeedback, `${backupRes.message} Você continua conectado.`, 'error');
+          return false;
+        }
+      }
     }
 
     let signedOut = false;
