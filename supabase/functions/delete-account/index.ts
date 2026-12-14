@@ -109,37 +109,40 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  // 3. Exclusão segura e idempotente vinculada exclusivamente ao usuário autenticado
+  // 3. Exclusão administrativa dos dados vinculados exclusivamente ao usuário autenticado
+  // Nota: banco PostgreSQL e Supabase Auth são etapas distintas (não há transação distribuída única).
+  // A ordem abaixo garante que, se o Auth falhar após o banco, o usuário ainda consegue repetir a operação
+  // de forma idempotente para concluir a exclusão pendente sem deixar registros órfãos.
   const adminClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   const userId = authenticatedUser.id;
 
-  // Passo A: Exclui o usuário no Auth primeiro.
-  // Se falhar aqui, nenhum dado em public.sheets ou public.profiles foi apagado (evita conta sem fichas).
-  // Se tiver sucesso, ON DELETE CASCADE (auth.users -> profiles -> sheets) já remove tudo na mesma transação do Postgres.
-  const { error: deleteUserError } = await adminClient.auth.admin.deleteUser(userId);
-  if (deleteUserError) {
+  // Passo A: Exclui sheets e profiles em uma única transação SQL (RPC restrita a service_role).
+  const { error: dataDeleteError } = await adminClient.rpc("delete_user_account_data", {
+    p_user_id: userId,
+  });
+
+  if (dataDeleteError) {
     return jsonResponse(
       {
-        code: "DELETE_ACCOUNT_FAILED",
-        error: "Não foi possível excluir a conta no serviço de autenticação. Seus dados foram preservados.",
+        code: "DELETE_DATA_FAILED",
+        error: "Falha ao excluir os dados da conta no banco de dados. Sua conta continua ativa.",
       },
       500
     );
   }
 
-  // Passo B: Limpeza transacional idempotente (RPC restrita a service_role) para garantir zero resíduos em sheets/profiles.
-  const { error: cleanupError } = await adminClient.rpc("delete_user_account_data", {
-    p_user_id: userId,
-  });
-
-  if (cleanupError) {
+  // Passo B: Exclui o usuário no Supabase Auth.
+  // Se falhar, a conta ainda existe no Auth para que uma nova tentativa conclua a exclusão de forma idempotente.
+  const { error: deleteUserError } = await adminClient.auth.admin.deleteUser(userId);
+  if (deleteUserError) {
     return jsonResponse(
       {
-        code: "DELETE_DATA_CLEANUP_FAILED",
-        error: "A conta foi removida da autenticação, mas houve falha ao confirmar a limpeza final dos dados.",
+        code: "DELETE_ACCOUNT_FAILED",
+        error:
+          "Os dados da ficha foram removidos do banco, mas houve falha ao encerrar o usuário na autenticação. Tente novamente para concluir a exclusão.",
       },
       500
     );

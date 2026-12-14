@@ -1320,11 +1320,12 @@
       case 'REAUTH_FAILED':
       case 'UNAUTHORIZED':
         return 'Falha na reautenticação. Verifique sua senha ou faça login novamente.';
+      case 'DELETE_DATA_FAILED':
       case 'DELETE_SHEETS_FAILED':
-        return 'Não foi possível excluir as fichas da sua conta. Tente novamente.';
+        return 'Não foi possível excluir os dados da sua conta no banco. Sua conta continua ativa.';
       case 'DELETE_PROFILE_FAILED':
       case 'DELETE_ACCOUNT_FAILED':
-        return 'Não foi possível concluir a exclusão da conta. Tente novamente.';
+        return fallbackMessage || 'Não foi possível concluir a exclusão da conta. Tente novamente.';
       case 'DELETE_DATA_CLEANUP_FAILED':
         return 'A conta foi removida da autenticação, mas houve falha ao confirmar a limpeza final dos dados.';
       case 'INVALID_CONFIRMATION':
