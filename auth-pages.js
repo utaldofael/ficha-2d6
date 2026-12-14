@@ -20,6 +20,32 @@
     feedbackEl.hidden = false;
   }
 
+  function formatAuthError(err, fallbackMsg) {
+    if (!navigator.onLine) {
+      return 'Sem conexão com a internet. Verifique sua rede e tente novamente.';
+    }
+    const msg = String((err && err.message) || '').toLowerCase();
+    if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('fetch')) {
+      return 'Falha de conexão com o servidor. Verifique sua internet e tente novamente.';
+    }
+    if (msg.includes('invalid login credentials')) {
+      return 'E-mail ou senha inválidos.';
+    }
+    if (msg.includes('user already registered') || msg.includes('already been registered')) {
+      return 'Este e-mail já está cadastrado. Tente entrar na sua conta.';
+    }
+    if (msg.includes('password should be at least')) {
+      return 'A senha deve ter pelo menos 6 caracteres.';
+    }
+    if (msg.includes('invalid email') || msg.includes('unable to validate email')) {
+      return 'Informe um endereço de e-mail em formato válido.';
+    }
+    if (err && err.status === 429) {
+      return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
+    }
+    return (err && err.message) || fallbackMsg;
+  }
+
   // Botões de mostrar/ocultar senha
   document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -52,6 +78,8 @@
       if (data && data.session && data.session.user) {
         window.location.replace('../');
       }
+    }).catch(() => {
+      // Ignora erro silencioso de verificação inicial de sessão
     });
 
     if (form) {
@@ -75,17 +103,29 @@
           cfg.setPersistPreference(rememberEl.checked);
         }
 
+        let redirected = false;
         if (submitBtn) submitBtn.disabled = true;
         showFeedback('Entrando...', 'info');
 
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (error) {
-          if (submitBtn) submitBtn.disabled = false;
-          showFeedback('E-mail ou senha inválidos.', 'error');
-          return;
-        }
+        try {
+          const { error } = await sb.auth.signInWithPassword({ email, password });
+          if (error) {
+            showFeedback(formatAuthError(error, 'E-mail ou senha inválidos.'), 'error');
+            return;
+          }
 
-        window.location.href = '../';
+          redirected = true;
+          window.location.href = '../';
+        } catch (err) {
+          showFeedback(
+            formatAuthError(err, 'Erro inesperado ao tentar entrar. Tente novamente.'),
+            'error'
+          );
+        } finally {
+          if (!redirected && submitBtn) {
+            submitBtn.disabled = false;
+          }
+        }
       });
     }
   }
@@ -99,6 +139,8 @@
       if (data && data.session && data.session.user) {
         window.location.replace('../');
       }
+    }).catch(() => {
+      // Ignora erro silencioso de verificação inicial de sessão
     });
 
     if (form) {
@@ -133,32 +175,43 @@
           return;
         }
 
+        let redirected = false;
         if (submitBtn) submitBtn.disabled = true;
         showFeedback('Criando conta...', 'info');
 
-        const { data, error } = await sb.auth.signUp({
-          email,
-          password,
-          options: {
-            data: { display_name: name },
-          },
-        });
+        try {
+          const { data, error } = await sb.auth.signUp({
+            email,
+            password,
+            options: {
+              data: { display_name: name },
+            },
+          });
 
-        if (error) {
-          if (submitBtn) submitBtn.disabled = false;
-          showFeedback(error.message || 'Não foi possível criar a conta.', 'error');
-          return;
-        }
+          if (error) {
+            showFeedback(formatAuthError(error, 'Não foi possível criar a conta.'), 'error');
+            return;
+          }
 
-        form.reset();
-        if (data && data.session) {
-          window.location.href = '../';
-        } else {
-          if (submitBtn) submitBtn.disabled = false;
+          form.reset();
+          if (data && data.session) {
+            redirected = true;
+            window.location.href = '../';
+          } else {
+            showFeedback(
+              'Conta criada! Se o login não iniciou automaticamente, desative "Confirm email" no painel do Supabase (Authentication → Providers → Email) e faça login.',
+              'info'
+            );
+          }
+        } catch (err) {
           showFeedback(
-            'Conta criada! Se o login não iniciou automaticamente, desative "Confirm email" no painel do Supabase (Authentication → Providers → Email) e faça login.',
-            'info'
+            formatAuthError(err, 'Erro inesperado ao criar a conta. Tente novamente.'),
+            'error'
           );
+        } finally {
+          if (!redirected && submitBtn) {
+            submitBtn.disabled = false;
+          }
         }
       });
     }

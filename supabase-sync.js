@@ -151,31 +151,44 @@
       (user.user_metadata && user.user_metadata.display_name) || ''
     ).trim();
 
-    const { data: existing } = await sb
-      .from('profiles')
-      .select('display_name')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    const profileName = String((existing && existing.display_name) || '').trim();
-
-    if (!existing) {
-      const initialName = metaName || 'Jogador';
-      await sb
+    try {
+      const { data: existing, error: selectError } = await sb
         .from('profiles')
-        .upsert({ id: user.id, display_name: initialName }, { onConflict: 'id' });
-      return initialName;
-    }
+        .select('display_name')
+        .eq('id', user.id)
+        .maybeSingle();
 
-    if (metaName && !profileName) {
-      await sb
-        .from('profiles')
-        .update({ display_name: metaName })
-        .eq('id', user.id);
-      return metaName;
-    }
+      if (selectError) {
+        console.warn('Não foi possível consultar o perfil:', selectError);
+        return resolveDisplayName(user);
+      }
 
-    return resolveDisplayName(user, profileName);
+      const profileName = String((existing && existing.display_name) || '').trim();
+
+      if (!existing) {
+        const initialName = metaName || 'Jogador';
+        await sb
+          .from('profiles')
+          .upsert(
+            { id: user.id, display_name: initialName },
+            { onConflict: 'id', ignoreDuplicates: true }
+          );
+        return initialName;
+      }
+
+      if (metaName && !profileName) {
+        await sb
+          .from('profiles')
+          .update({ display_name: metaName })
+          .eq('id', user.id);
+        return metaName;
+      }
+
+      return resolveDisplayName(user, profileName);
+    } catch (err) {
+      console.warn('Falha inesperada ao sincronizar perfil:', err);
+      return resolveDisplayName(user);
+    }
   }
 
   // ---------- Sincronização com Supabase ----------
@@ -543,8 +556,13 @@
 
   // ---------- Ciclo de Autenticação ----------
   async function handleSignedIn(user) {
+    if (!user) return;
+    if (currentUser && currentUser.id === user.id) return;
+
     currentUser = user;
     currentDisplayName = resolveDisplayName(user);
+    // Isola o cache de sessão da nuvem imediatamente para não misturar com a ficha local de visitante
+    bridge.setStorageKey(CLOUD_SESSION_CACHE_KEY);
     updateAuthUI();
 
     try {
@@ -555,9 +573,6 @@
       await fetchUserSheets();
 
       const migratedSheet = await maybeMigrateLocalSheet(user);
-
-      // Isola o cache de sessão da nuvem para não misturar com a ficha local de visitante
-      bridge.setStorageKey(CLOUD_SESSION_CACHE_KEY);
 
       if (migratedSheet) {
         await openSheetById(migratedSheet.id);
@@ -671,26 +686,74 @@
 
   // Atualizar senha (usuário logado)
   if (updatePasswordForm) {
+    const updatePassSubmitBtn = updatePasswordForm.querySelector('button[type="submit"]');
     updatePasswordForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const newPassword = document.getElementById('auth-new-password').value;
-      showFeedback(accountFeedback, 'Atualizando senha...', 'info');
-      const { error } = await sb.auth.updateUser({ password: newPassword });
-      if (error) {
-        showFeedback(accountFeedback, error.message || 'Não foi possível atualizar a senha.', 'error');
+      const newPasswordInput = document.getElementById('auth-new-password');
+      const newPassword = newPasswordInput ? newPasswordInput.value : '';
+
+      if (newPassword.length < 6) {
+        showFeedback(accountFeedback, 'A nova senha deve ter pelo menos 6 caracteres.', 'error');
+        if (newPasswordInput) newPasswordInput.focus();
         return;
       }
-      updatePasswordForm.reset();
-      showFeedback(accountFeedback, 'Senha atualizada com sucesso!', 'success');
+
+      if (updatePassSubmitBtn) updatePassSubmitBtn.disabled = true;
+      showFeedback(accountFeedback, 'Atualizando senha...', 'info');
+
+      try {
+        const { error } = await sb.auth.updateUser({ password: newPassword });
+        if (error) {
+          const msg = !navigator.onLine
+            ? 'Sem conexão com a internet. Verifique sua rede e tente novamente.'
+            : (error.message || 'Não foi possível atualizar a senha.');
+          showFeedback(accountFeedback, msg, 'error');
+          return;
+        }
+        updatePasswordForm.reset();
+        showFeedback(accountFeedback, 'Senha atualizada com sucesso!', 'success');
+      } catch (err) {
+        const msg = !navigator.onLine
+          ? 'Sem conexão com a internet. Verifique sua rede e tente novamente.'
+          : ((err && err.message) || 'Erro inesperado ao atualizar a senha.');
+        showFeedback(accountFeedback, msg, 'error');
+      } finally {
+        if (updatePassSubmitBtn) updatePassSubmitBtn.disabled = false;
+      }
     });
   }
 
   // Logout
   if (btnLogout) {
     btnLogout.addEventListener('click', async () => {
-      await flushPendingSave();
-      await sb.auth.signOut();
-      closeAuthModal();
+      btnLogout.disabled = true;
+      showFeedback(accountFeedback, 'Encerrando sessão...', 'info');
+      try {
+        try {
+          await flushPendingSave();
+        } catch (flushErr) {
+          console.warn('Não foi possível sincronizar alterações pendentes antes do logout:', flushErr);
+        }
+
+        const { error } = await sb.auth.signOut();
+        if (error) {
+          // Fallback local para garantir que a sessão e os dados privados sejam limpos mesmo sem internet
+          await sb.auth.signOut({ scope: 'local' });
+        }
+      } catch (err) {
+        console.warn('Erro ao encerrar sessão remotamente, aplicando limpeza local:', err);
+        try {
+          await sb.auth.signOut({ scope: 'local' });
+        } catch {
+          // Ignora falha secundária
+        }
+      } finally {
+        if (currentUser) {
+          handleSignedOut();
+        }
+        closeAuthModal();
+        btnLogout.disabled = false;
+      }
     });
   }
 
@@ -730,5 +793,7 @@
     } else {
       updateAuthUI();
     }
+  }).catch(() => {
+    updateAuthUI();
   });
 })();
