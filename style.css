@@ -1366,7 +1366,7 @@ textarea:focus {
   color: var(--muted);
 }
 
-/* Páginas dedicadas de Autenticação (/login, /cadastro, /recuperar-senha, /atualizar-senha) */
+/* Páginas dedicadas de Autenticação (/login e /cadastro) */
 .auth-body {
   min-height: 100vh;
   display: flex;

@@ -1,6 +1,7 @@
 (() => {
   const MIGRATED_USERS_KEY = 'ficha_2d6_migrated_users';
   const ACTIVE_SHEET_PREFIX = 'ficha_2d6_active_sheet_';
+  const CLOUD_SESSION_CACHE_KEY = 'ficha_2d6_cloud_session_cache';
   const AUTOSAVE_DELAY_MS = 1000;
 
   const bridge = window.Ficha2d6Bridge;
@@ -16,7 +17,7 @@
   const authModal = document.getElementById('auth-modal');
   const btnCloseAuthModal = document.getElementById('btn-close-auth-modal');
   const accountFeedback = document.getElementById('account-feedback');
-  const accountEmailEl = document.getElementById('account-email');
+  const accountDisplayNameEl = document.getElementById('account-display-name');
   const updatePasswordForm = document.getElementById('auth-update-password-form');
   const btnLogout = document.getElementById('btn-logout');
 
@@ -37,6 +38,7 @@
 
   // Estado de sessão e sincronização
   let currentUser = null;
+  let currentDisplayName = '';
   let activeSheetId = null;
   let sheetsCache = [];
   let saveTimer = null;
@@ -44,8 +46,14 @@
   let isSyncing = false;
   let isLoadingRemoteSheet = false;
 
-  function getRedirectUrl() {
-    return `${window.location.origin}${window.location.pathname}`;
+  function resolveDisplayName(user, profileName = '') {
+    const fromProfile = String(profileName || '').trim();
+    if (fromProfile) return fromProfile;
+    const fromMeta = String(
+      (user && user.user_metadata && user.user_metadata.display_name) || ''
+    ).trim();
+    if (fromMeta) return fromMeta;
+    return 'Jogador';
   }
 
   function showFeedback(el, message, type = 'info') {
@@ -136,15 +144,38 @@
     }
   }
 
-  // ---------- Garante profile do usuário (fallback ao trigger) ----------
+  // ---------- Garante e sincroniza profile/display_name do usuário ----------
   async function ensureProfile(user) {
-    if (!user) return;
-    const displayName =
-      (user.user_metadata && user.user_metadata.display_name) ||
-      (user.email ? user.email.split('@')[0] : 'Jogador');
-    await sb
+    if (!user) return 'Jogador';
+    const metaName = String(
+      (user.user_metadata && user.user_metadata.display_name) || ''
+    ).trim();
+
+    const { data: existing } = await sb
       .from('profiles')
-      .upsert({ id: user.id, display_name: displayName }, { onConflict: 'id', ignoreDuplicates: true });
+      .select('display_name')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const profileName = String((existing && existing.display_name) || '').trim();
+
+    if (!existing) {
+      const initialName = metaName || 'Jogador';
+      await sb
+        .from('profiles')
+        .upsert({ id: user.id, display_name: initialName }, { onConflict: 'id' });
+      return initialName;
+    }
+
+    if (metaName && !profileName) {
+      await sb
+        .from('profiles')
+        .update({ display_name: metaName })
+        .eq('id', user.id);
+      return metaName;
+    }
+
+    return resolveDisplayName(user, profileName);
   }
 
   // ---------- Sincronização com Supabase ----------
@@ -513,14 +544,20 @@
   // ---------- Ciclo de Autenticação ----------
   async function handleSignedIn(user) {
     currentUser = user;
+    currentDisplayName = resolveDisplayName(user);
     updateAuthUI();
 
     try {
       setSyncStatus('Conectando...', 'saving');
-      await ensureProfile(user);
+      currentDisplayName = await ensureProfile(user);
+      updateAuthUI();
+
       await fetchUserSheets();
 
       const migratedSheet = await maybeMigrateLocalSheet(user);
+
+      // Isola o cache de sessão da nuvem para não misturar com a ficha local de visitante
+      bridge.setStorageKey(CLOUD_SESSION_CACHE_KEY);
 
       if (migratedSheet) {
         await openSheetById(migratedSheet.id);
@@ -549,7 +586,14 @@
       clearTimeout(saveTimer);
       saveTimer = null;
     }
+    try {
+      localStorage.removeItem(CLOUD_SESSION_CACHE_KEY);
+    } catch {
+      // Ignora erro de storage
+    }
+    bridge.setStorageKey(bridge.STORAGE_KEY);
     currentUser = null;
+    currentDisplayName = '';
     activeSheetId = null;
     sheetsCache = [];
     pendingSync = false;
@@ -562,14 +606,16 @@
 
   function updateAuthUI() {
     const isLoggedIn = Boolean(currentUser);
+    const labelName = currentDisplayName || 'Jogador';
     if (btnAuth) {
-      btnAuth.textContent = isLoggedIn ? 'Conta' : 'Entrar';
+      btnAuth.textContent = isLoggedIn ? `Conta: ${labelName}` : 'Entrar';
+      btnAuth.title = isLoggedIn ? `Bem-vindo, ${labelName}! Clique para gerenciar sua conta` : 'Entrar ou criar conta';
     }
     if (btnSheets) {
       btnSheets.hidden = !isLoggedIn;
     }
-    if (accountEmailEl && currentUser) {
-      accountEmailEl.textContent = currentUser.email || '';
+    if (accountDisplayNameEl) {
+      accountDisplayNameEl.textContent = isLoggedIn ? `Bem-vindo, ${labelName}!` : '';
     }
   }
 
@@ -668,11 +714,6 @@
 
   // Escuta mudanças de sessão do Supabase Auth
   sb.auth.onAuthStateChange((event, session) => {
-    if (event === 'PASSWORD_RECOVERY') {
-      window.location.href = `atualizar-senha/${window.location.search}${window.location.hash}`;
-      return;
-    }
-
     if (session && session.user) {
       if (!currentUser || currentUser.id !== session.user.id) {
         handleSignedIn(session.user);

@@ -1203,11 +1203,12 @@
   }
 
   let cloudSaveListener = null;
+  let activeStorageKey = STORAGE_KEY;
 
   function saveSheet(options = {}) {
     const skipCloud = Boolean(options && options.skipCloud);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(collectData()));
+      localStorage.setItem(activeStorageKey, JSON.stringify(collectData()));
       if (!skipCloud && typeof cloudSaveListener === 'function') {
         cloudSaveListener();
       }
@@ -1475,6 +1476,9 @@
     resetSheetUI,
     saveLocalOnly: () => saveSheet({ skipCloud: true }),
     loadLocal: loadSheet,
+    setStorageKey: (key) => {
+      activeStorageKey = key || STORAGE_KEY;
+    },
     getSheetName: () => (document.getElementById('nome')?.value || '').trim() || 'Nova Ficha',
     setCloudSaveListener: (fn) => {
       cloudSaveListener = typeof fn === 'function' ? fn : null;
