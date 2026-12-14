@@ -279,40 +279,69 @@
     return Array.from(bestBySheetId.values()).sort((a, b) => b.timestamp - a.timestamp);
   }
 
-  function clearUnsyncedBackup(userId, sheetId) {
+  function isAllowedBackupKeyForUser(key, userId) {
+    if (!key || typeof key !== 'string' || !userId || typeof userId !== 'string') return false;
+    return key.startsWith(`${UNSYNCED_BACKUP_PREFIX}${userId}_`) || key === `${UNSYNCED_BACKUP_PREFIX}${userId}`;
+  }
+
+  function removeValidatedBackupKey(key, userId, sheetId) {
+    if (!isAllowedBackupKeyForUser(key, userId)) {
+      return { ok: false, message: 'Chave de backup inválida para a conta autenticada.' };
+    }
+
+    const raw = localStorage.getItem(key);
+    if (raw === null) {
+      return { ok: true };
+    }
+
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return { ok: false, message: 'O conteúdo do backup local não pôde ser validado.' };
+    }
+
+    const matchesAccount = Boolean(parsed && typeof parsed === 'object' && (!parsed.userId || parsed.userId === userId));
+    const matchesSheet = Boolean(parsed && parsed.sheetId === sheetId);
+    if (!matchesAccount || !matchesSheet) {
+      return { ok: false, message: 'O backup encontrado não corresponde à conta ou ficha esperada.' };
+    }
+
+    localStorage.removeItem(key);
+    if (localStorage.getItem(key) !== null) {
+      return { ok: false, message: 'Não foi possível confirmar a remoção do backup local.' };
+    }
+
+    return { ok: true };
+  }
+
+  function clearUnsyncedBackup(userId, sheetId, storageKey = null) {
     if (!userId || typeof userId !== 'string' || !sheetId || typeof sheetId !== 'string') {
       return { ok: false, message: 'Conta ou ficha inválida para remover backup.' };
     }
 
-    const primaryKey = getBackupStorageKey(userId, sheetId);
-    const legacyKey = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
-
     try {
-      if (localStorage.getItem(primaryKey) !== null) {
-        localStorage.removeItem(primaryKey);
-        if (localStorage.getItem(primaryKey) !== null) {
-          return { ok: false, message: 'Não foi possível confirmar a remoção do backup local.' };
-        }
+      // Quando uma chave exata é informada (ex.: backup.storageKey), remove apenas essa chave após validação
+      if (storageKey !== null && storageKey !== undefined) {
+        return removeValidatedBackupKey(storageKey, userId, sheetId);
       }
 
-      // Também remove chave legada somente se pertencer exatamente a esta conta e ficha
+      // Fallback sem storageKey explícita: valida e remove chave principal e legada da mesma conta/ficha
+      const primaryKey = getBackupStorageKey(userId, sheetId);
+      const primaryRes = removeValidatedBackupKey(primaryKey, userId, sheetId);
+      if (!primaryRes.ok) return primaryRes;
+
+      const legacyKey = `${UNSYNCED_BACKUP_PREFIX}${userId}`;
       const rawLegacy = localStorage.getItem(legacyKey);
       if (rawLegacy !== null) {
-        let legacyMatches = false;
         try {
           const parsed = JSON.parse(rawLegacy);
-          legacyMatches = Boolean(
-            parsed && (!parsed.userId || parsed.userId === userId) && parsed.sheetId === sheetId
-          );
-        } catch {
-          legacyMatches = false;
-        }
-
-        if (legacyMatches) {
-          localStorage.removeItem(legacyKey);
-          if (localStorage.getItem(legacyKey) !== null) {
-            return { ok: false, message: 'Não foi possível confirmar a remoção do backup local legado.' };
+          if (parsed && (!parsed.userId || parsed.userId === userId) && parsed.sheetId === sheetId) {
+            const legacyRes = removeValidatedBackupKey(legacyKey, userId, sheetId);
+            if (!legacyRes.ok) return legacyRes;
           }
+        } catch {
+          // Não remove chave legada se não corresponder à ficha
         }
       }
 
@@ -924,8 +953,8 @@
         return;
       }
 
-      // Somente após confirmação de sincronização bem-sucedida, tenta remover o backup e confirma a remoção
-      const clearRes = clearUnsyncedBackup(currentUser.id, backup.sheetId);
+      // Somente após confirmação de sincronização bem-sucedida, tenta remover a chave exata do backup e confirma a remoção
+      const clearRes = clearUnsyncedBackup(currentUser.id, backup.sheetId, backup.storageKey);
       if (!clearRes.ok) {
         showFeedback(
           backupFeedbackEl,
@@ -970,7 +999,7 @@
     );
     if (!confirmed) return;
 
-    const clearRes = clearUnsyncedBackup(currentUser.id, backup.sheetId);
+    const clearRes = clearUnsyncedBackup(currentUser.id, backup.sheetId, backup.storageKey);
     if (!clearRes.ok) {
       showFeedback(
         backupFeedbackEl,
