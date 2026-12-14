@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Recuperar Senha — Ficha +2d6</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="auth-body" data-auth-page="reset">
+  <main class="auth-page">
+    <section class="auth-card panel">
+      <header class="auth-card-header">
+        <a href="../" class="brand-badge auth-brand-link" title="Voltar para a ficha">
+          <span class="brand-sys">SISTEMA</span>
+          <span class="brand-2d6">+2D6</span>
+        </a>
+        <h1 class="auth-title">Recuperar senha</h1>
+        <p class="auth-subtitle">Informe seu e-mail para receber o link de redefinição de senha.</p>
+      </header>
+
+      <p class="modal-feedback" id="auth-page-feedback" hidden></p>
+
+      <form id="page-reset-form" class="auth-form">
+        <div class="form-field">
+          <label for="reset-email">E-mail</label>
+          <input type="email" id="reset-email" required autocomplete="email" placeholder="seu@email.com">
+        </div>
+
+        <button type="submit" class="btn-primary auth-submit-btn" id="reset-submit-btn">Enviar link de recuperação</button>
+      </form>
+
+      <footer class="auth-card-footer">
+        <p><a href="../login/" class="auth-inline-link">Voltar para o login</a></p>
+      </footer>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../supabase-config.js"></script>
+  <script src="../auth-pages.js"></script>
+</body>
+</html>

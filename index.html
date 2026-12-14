@@ -495,73 +495,15 @@
     <span class="fab-icon-close" hidden>&times;</span>
   </button>
 
-  <!-- Modal de Autenticação / Conta -->
+  <!-- Modal de Conta (somente para usuários autenticados) -->
   <div class="modal-backdrop no-print" id="auth-modal" hidden>
     <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
       <div class="modal-header">
-        <h3 id="auth-modal-title">Conta na Nuvem</h3>
+        <h3 id="auth-modal-title">Minha Conta</h3>
         <button type="button" class="modal-close" id="btn-close-auth-modal" aria-label="Fechar">&times;</button>
       </div>
 
-      <!-- Visão Deslogado -->
-      <div id="auth-logged-out-view">
-        <div class="modal-tabs">
-          <button type="button" class="modal-tab-btn active" data-auth-tab="login">Entrar</button>
-          <button type="button" class="modal-tab-btn" data-auth-tab="signup">Criar Conta</button>
-          <button type="button" class="modal-tab-btn" data-auth-tab="reset">Recuperar Senha</button>
-        </div>
-
-        <p class="modal-feedback" id="auth-feedback" hidden></p>
-
-        <!-- Login -->
-        <form id="auth-login-form" class="modal-form">
-          <div class="form-field">
-            <label for="auth-login-email">E-mail</label>
-            <input type="email" id="auth-login-email" required autocomplete="email" placeholder="seu@email.com">
-          </div>
-          <div class="form-field">
-            <label for="auth-login-password">Senha</label>
-            <input type="password" id="auth-login-password" required autocomplete="current-password" placeholder="Sua senha">
-          </div>
-          <div class="modal-form-actions">
-            <button type="submit" class="btn-primary">Entrar</button>
-          </div>
-        </form>
-
-        <!-- Cadastro -->
-        <form id="auth-signup-form" class="modal-form" hidden>
-          <div class="form-field">
-            <label for="auth-signup-name">Nome de exibição (opcional)</label>
-            <input type="text" id="auth-signup-name" autocomplete="name" placeholder="Seu nome ou apelido">
-          </div>
-          <div class="form-field">
-            <label for="auth-signup-email">E-mail</label>
-            <input type="email" id="auth-signup-email" required autocomplete="email" placeholder="seu@email.com">
-          </div>
-          <div class="form-field">
-            <label for="auth-signup-password">Senha (mínimo 6 caracteres)</label>
-            <input type="password" id="auth-signup-password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha">
-          </div>
-          <div class="modal-form-actions">
-            <button type="submit" class="btn-primary">Criar Conta</button>
-          </div>
-        </form>
-
-        <!-- Recuperar Senha -->
-        <form id="auth-reset-form" class="modal-form" hidden>
-          <p class="form-hint">Informe seu e-mail cadastrado para receber o link de redefinição de senha.</p>
-          <div class="form-field">
-            <label for="auth-reset-email">E-mail</label>
-            <input type="email" id="auth-reset-email" required autocomplete="email" placeholder="seu@email.com">
-          </div>
-          <div class="modal-form-actions">
-            <button type="submit" class="btn-primary">Enviar link de recuperação</button>
-          </div>
-        </form>
-      </div>
-
-      <!-- Visão Logado -->
-      <div id="auth-logged-in-view" hidden>
+      <div id="auth-logged-in-view">
         <div class="account-summary">
           <span class="account-label">Conectado como</span>
           <strong id="account-email"></strong>
@@ -603,6 +545,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
   <script src="script.js"></script>
   <script src="supabase-sync.js"></script>
 </body>

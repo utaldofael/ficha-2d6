@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Atualizar Senha — Ficha +2d6</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="auth-body" data-auth-page="update-password">
+  <main class="auth-page">
+    <section class="auth-card panel">
+      <header class="auth-card-header">
+        <a href="../" class="brand-badge auth-brand-link" title="Voltar para a ficha">
+          <span class="brand-sys">SISTEMA</span>
+          <span class="brand-2d6">+2D6</span>
+        </a>
+        <h1 class="auth-title">Definir nova senha</h1>
+        <p class="auth-subtitle">Escolha uma nova senha para acessar sua conta.</p>
+      </header>
+
+      <p class="modal-feedback" id="auth-page-feedback" hidden></p>
+
+      <form id="page-update-password-form" class="auth-form">
+        <div class="form-field">
+          <label for="update-password">Nova senha</label>
+          <div class="password-field-wrap">
+            <input type="password" id="update-password" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
+            <button type="button" class="password-toggle-btn" data-toggle-password="update-password" aria-label="Mostrar nova senha">Mostrar</button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="update-password-confirm">Confirmar nova senha</label>
+          <div class="password-field-wrap">
+            <input type="password" id="update-password-confirm" required minlength="6" autocomplete="new-password" placeholder="Repita a nova senha">
+            <button type="button" class="password-toggle-btn" data-toggle-password="update-password-confirm" aria-label="Mostrar confirmação de nova senha">Mostrar</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary auth-submit-btn" id="update-password-submit-btn">Salvar nova senha</button>
+      </form>
+
+      <footer class="auth-card-footer">
+        <p><a href="../login/" class="auth-inline-link">Voltar para o login</a></p>
+      </footer>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../supabase-config.js"></script>
+  <script src="../auth-pages.js"></script>
+</body>
+</html>

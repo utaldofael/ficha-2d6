@@ -1,29 +1,22 @@
 (() => {
-  const SUPABASE_URL = 'https://jatcvjbuuwjceemhfmfg.supabase.co';
-  const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wsGhYk3WPRtbAho9LhaggQ_h9f4tCk4';
   const MIGRATED_USERS_KEY = 'ficha_2d6_migrated_users';
   const ACTIVE_SHEET_PREFIX = 'ficha_2d6_active_sheet_';
   const AUTOSAVE_DELAY_MS = 1000;
 
   const bridge = window.Ficha2d6Bridge;
-  if (!bridge) return;
+  const supaConfig = window.Ficha2d6Supabase;
+  if (!bridge || !supaConfig) return;
 
   // Elementos da toolbar
   const btnAuth = document.getElementById('btn-auth');
   const btnSheets = document.getElementById('btn-sheets');
   const syncStatusEl = document.getElementById('sync-status');
 
-  // Elementos do modal de autenticação
+  // Elementos do modal de conta (usuário autenticado)
   const authModal = document.getElementById('auth-modal');
   const btnCloseAuthModal = document.getElementById('btn-close-auth-modal');
-  const authLoggedOutView = document.getElementById('auth-logged-out-view');
-  const authLoggedInView = document.getElementById('auth-logged-in-view');
-  const authFeedback = document.getElementById('auth-feedback');
   const accountFeedback = document.getElementById('account-feedback');
   const accountEmailEl = document.getElementById('account-email');
-  const loginForm = document.getElementById('auth-login-form');
-  const signupForm = document.getElementById('auth-signup-form');
-  const resetForm = document.getElementById('auth-reset-form');
   const updatePasswordForm = document.getElementById('auth-update-password-form');
   const btnLogout = document.getElementById('btn-logout');
 
@@ -36,12 +29,11 @@
   const sheetsListEl = document.getElementById('sheets-list');
 
   // Se o SDK CDN não carregou (ex.: usuário sem internet), mantém modo 100% local
-  if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+  const sb = supaConfig.createClient();
+  if (!sb) {
     if (btnAuth) btnAuth.hidden = true;
     return;
   }
-
-  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
   // Estado de sessão e sincronização
   let currentUser = null;
@@ -576,18 +568,18 @@
     if (btnSheets) {
       btnSheets.hidden = !isLoggedIn;
     }
-    if (authLoggedOutView) authLoggedOutView.hidden = isLoggedIn;
-    if (authLoggedInView) authLoggedInView.hidden = !isLoggedIn;
     if (accountEmailEl && currentUser) {
       accountEmailEl.textContent = currentUser.email || '';
     }
   }
 
   // ---------- Modais e Eventos de UI ----------
-  function openAuthModal(tab = 'login') {
-    showFeedback(authFeedback, '');
+  function openAccountModal() {
+    if (!currentUser) {
+      window.location.href = 'login/';
+      return;
+    }
     showFeedback(accountFeedback, '');
-    if (!currentUser) switchAuthTab(tab);
     if (authModal) authModal.hidden = false;
   }
 
@@ -612,21 +604,7 @@
     if (sheetsModal) sheetsModal.hidden = true;
   }
 
-  function switchAuthTab(tabName) {
-    document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.authTab === tabName);
-    });
-    if (loginForm) loginForm.hidden = tabName !== 'login';
-    if (signupForm) signupForm.hidden = tabName !== 'signup';
-    if (resetForm) resetForm.hidden = tabName !== 'reset';
-    showFeedback(authFeedback, '');
-  }
-
-  document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
-    btn.addEventListener('click', () => switchAuthTab(btn.dataset.authTab));
-  });
-
-  if (btnAuth) btnAuth.addEventListener('click', () => openAuthModal('login'));
+  if (btnAuth) btnAuth.addEventListener('click', openAccountModal);
   if (btnCloseAuthModal) btnCloseAuthModal.addEventListener('click', closeAuthModal);
   if (authModal) {
     authModal.addEventListener('click', (e) => {
@@ -645,79 +623,7 @@
   if (btnCreateSheet) btnCreateSheet.addEventListener('click', handleCreateNewSheet);
   if (btnDuplicateSheet) btnDuplicateSheet.addEventListener('click', handleDuplicateCurrentSheet);
 
-  // Login
-  if (loginForm) {
-    loginForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = document.getElementById('auth-login-email').value.trim();
-      const password = document.getElementById('auth-login-password').value;
-      showFeedback(authFeedback, 'Entrando...', 'info');
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) {
-        showFeedback(authFeedback, 'E-mail ou senha inválidos.', 'error');
-        return;
-      }
-      loginForm.reset();
-      closeAuthModal();
-    });
-  }
-
-  // Cadastro
-  if (signupForm) {
-    signupForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const displayName = document.getElementById('auth-signup-name').value.trim();
-      const email = document.getElementById('auth-signup-email').value.trim();
-      const password = document.getElementById('auth-signup-password').value;
-      showFeedback(authFeedback, 'Criando conta...', 'info');
-      const { data, error } = await sb.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: getRedirectUrl(),
-          data: displayName ? { display_name: displayName } : {},
-        },
-      });
-      if (error) {
-        showFeedback(authFeedback, error.message || 'Não foi possível criar a conta.', 'error');
-        return;
-      }
-      signupForm.reset();
-      if (data.session) {
-        closeAuthModal();
-      } else {
-        showFeedback(
-          authFeedback,
-          'Conta criada! Verifique seu e-mail para confirmar o cadastro antes de entrar.',
-          'success'
-        );
-      }
-    });
-  }
-
-  // Recuperação de senha
-  if (resetForm) {
-    resetForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const email = document.getElementById('auth-reset-email').value.trim();
-      showFeedback(authFeedback, 'Enviando link...', 'info');
-      const { error } = await sb.auth.resetPasswordForEmail(email, {
-        redirectTo: getRedirectUrl(),
-      });
-      if (error) {
-        showFeedback(authFeedback, error.message || 'Não foi possível enviar o e-mail.', 'error');
-        return;
-      }
-      resetForm.reset();
-      showFeedback(
-        authFeedback,
-        'Link de recuperação enviado! Confira sua caixa de entrada e spam.',
-        'success'
-      );
-    });
-  }
-
-  // Atualizar senha (logado ou pós-recuperação)
+  // Atualizar senha (usuário logado)
   if (updatePasswordForm) {
     updatePasswordForm.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -763,12 +669,7 @@
   // Escuta mudanças de sessão do Supabase Auth
   sb.auth.onAuthStateChange((event, session) => {
     if (event === 'PASSWORD_RECOVERY') {
-      if (session && session.user) {
-        currentUser = session.user;
-        updateAuthUI();
-        openAuthModal();
-        showFeedback(accountFeedback, 'Defina sua nova senha abaixo.', 'info');
-      }
+      window.location.href = `atualizar-senha/${window.location.search}${window.location.hash}`;
       return;
     }
 

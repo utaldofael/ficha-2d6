@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Criar Conta — Ficha +2d6</title>
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body class="auth-body" data-auth-page="signup">
+  <main class="auth-page">
+    <section class="auth-card panel">
+      <header class="auth-card-header">
+        <a href="../" class="brand-badge auth-brand-link" title="Voltar para a ficha">
+          <span class="brand-sys">SISTEMA</span>
+          <span class="brand-2d6">+2D6</span>
+        </a>
+        <h1 class="auth-title">Criar conta</h1>
+        <p class="auth-subtitle">Crie sua conta para salvar e sincronizar várias fichas.</p>
+      </header>
+
+      <p class="modal-feedback" id="auth-page-feedback" hidden></p>
+
+      <form id="page-signup-form" class="auth-form">
+        <div class="form-field">
+          <label for="signup-name">Nome</label>
+          <input type="text" id="signup-name" required autocomplete="name" placeholder="Seu nome ou apelido">
+        </div>
+
+        <div class="form-field">
+          <label for="signup-email">E-mail</label>
+          <input type="email" id="signup-email" required autocomplete="email" placeholder="seu@email.com">
+        </div>
+
+        <div class="form-field">
+          <label for="signup-password">Senha</label>
+          <div class="password-field-wrap">
+            <input type="password" id="signup-password" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
+            <button type="button" class="password-toggle-btn" data-toggle-password="signup-password" aria-label="Mostrar senha">Mostrar</button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="signup-password-confirm">Confirmar senha</label>
+          <div class="password-field-wrap">
+            <input type="password" id="signup-password-confirm" required minlength="6" autocomplete="new-password" placeholder="Repita sua senha">
+            <button type="button" class="password-toggle-btn" data-toggle-password="signup-password-confirm" aria-label="Mostrar confirmação de senha">Mostrar</button>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary auth-submit-btn" id="signup-submit-btn">Criar conta</button>
+      </form>
+
+      <footer class="auth-card-footer">
+        <p>Já possui uma conta? <a href="../login/" class="auth-inline-link">Entrar</a></p>
+        <p><a href="../" class="auth-back-link">&larr; Voltar para a ficha</a></p>
+      </footer>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../supabase-config.js"></script>
+  <script src="../auth-pages.js"></script>
+</body>
+</html>
