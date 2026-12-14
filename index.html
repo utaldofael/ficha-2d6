@@ -418,21 +418,25 @@
             <h3 class="print-only-title">INVENTÁRIO</h3>
             <div class="inventory-summary-bar">
               <div class="summary-pill">
-                <span>Peso Total</span>
+                <span>Peso Total (kg)</span>
                 <input type="text" id="inv-peso-total" readonly>
               </div>
               <div class="summary-pill">
-                <span>Peso Máximo (FOR × 5)</span>
+                <span>Peso Máximo (kg)</span>
                 <input type="number" id="inv-peso-max" step="0.1" value="5" readonly>
               </div>
               <div class="summary-pill">
                 <span>Status</span>
                 <span id="inv-status" class="status-badge status-leve">Leve</span>
               </div>
+              <div class="summary-pill summary-pill-money">
+                <label for="inv-dinheiro">Dinheiro</label>
+                <input type="number" id="inv-dinheiro" min="0" step="any" placeholder="0" data-save>
+              </div>
             </div>
 
               <div class="section-actions no-print">
-                <button type="button" class="btn-add-record" id="btn-new-inventory">+ Novo Item</button>
+                <button type="button" class="btn-add-record" id="btn-new-inventory">+ Adicionar Item</button>
               </div>
 
               <form class="inline-record-form no-print" id="inventory-form" hidden>
@@ -441,24 +445,32 @@
                 </div>
                 <div class="inline-form-grid inventory-form-grid">
                   <div class="form-field form-field-full">
-                    <label for="inv-form-item">Item</label>
-                    <input type="text" id="inv-form-item" placeholder="Ex.: Mochila tática, Kit médico" required>
+                    <label for="inv-form-item">Item *</label>
+                    <input type="text" id="inv-form-item" placeholder="Ex.: Pistola 9mm, Kit Primeiros Socorros" required>
+                  </div>
+                  <div class="form-field form-field-full">
+                    <label for="inv-form-desc">Descrição / Efeito</label>
+                    <textarea id="inv-form-desc" rows="2" placeholder="Ex.: +1 em Medicina; estanca sangramento"></textarea>
                   </div>
                   <div class="form-field">
-                    <label for="inv-form-qtd">Qtd</label>
-                    <input type="text" id="inv-form-qtd" placeholder="1">
+                    <label for="inv-form-qtd">Qtd / Cargas</label>
+                    <input type="text" id="inv-form-qtd" inputmode="decimal" placeholder="1" value="1">
                   </div>
                   <div class="form-field">
-                    <label for="inv-form-peso">Peso (Kg)</label>
-                    <input type="text" id="inv-form-peso" placeholder="0,5">
+                    <label for="inv-form-status">Status</label>
+                    <select id="inv-form-status">
+                      <option value="Equipado">Equipado</option>
+                      <option value="Mochila" selected>Mochila</option>
+                      <option value="Guardado">Guardado (não carrega)</option>
+                    </select>
                   </div>
                   <div class="form-field">
-                    <label for="inv-form-dur">Durabilidade</label>
-                    <input type="text" id="inv-form-dur" placeholder="Ex.: 10/10">
+                    <label for="inv-form-peso">Peso Unit. (kg)</label>
+                    <input type="text" id="inv-form-peso" inputmode="decimal" placeholder="0,5">
                   </div>
                   <div class="form-field">
-                    <label for="inv-form-val">Valor</label>
-                    <input type="text" id="inv-form-val" placeholder="Ex.: $50">
+                    <label for="inv-form-peso-total">Peso Total (kg)</label>
+                    <input type="text" id="inv-form-peso-total" readonly value="0">
                   </div>
                 </div>
                 <div class="inline-form-actions">

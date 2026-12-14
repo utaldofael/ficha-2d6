@@ -589,19 +589,62 @@
   }
 
   // ---------- Inventário Dinâmico (Formulário + Cartões) ----------
+  const INVENTORY_STATUS_OPTIONS = ['Equipado', 'Mochila', 'Guardado'];
   const inventoryFormEl = document.getElementById('inventory-form');
   const inventoryFormTitleEl = document.getElementById('inventory-form-title');
   const invFormItemEl = document.getElementById('inv-form-item');
+  const invFormDescEl = document.getElementById('inv-form-desc');
   const invFormQtdEl = document.getElementById('inv-form-qtd');
+  const invFormStatusEl = document.getElementById('inv-form-status');
   const invFormPesoEl = document.getElementById('inv-form-peso');
-  const invFormDurEl = document.getElementById('inv-form-dur');
-  const invFormValEl = document.getElementById('inv-form-val');
+  const invFormPesoTotalEl = document.getElementById('inv-form-peso-total');
   const inventoryListEl = document.getElementById('inventory-list');
+
+  function parseDecimalValue(raw) {
+    const cleaned = String(raw ?? '').trim().replace(',', '.');
+    if (cleaned === '') return NaN;
+    return Number(cleaned);
+  }
+
+  function formatWeight(num) {
+    const safe = Number.isFinite(num) && num > 0 ? num : 0;
+    return Number(safe.toFixed(3)).toString().replace('.', ',');
+  }
+
+  function calcItemTotalWeight(qtdRaw, pesoUnitRaw) {
+    const pesoUnit = parseDecimalValue(pesoUnitRaw);
+    if (!Number.isFinite(pesoUnit) || pesoUnit <= 0) return 0;
+    const qtd = parseDecimalValue(qtdRaw);
+    if (Number.isNaN(qtd)) return pesoUnit;
+    if (!Number.isFinite(qtd) || qtd <= 0) return 0;
+    return qtd * pesoUnit;
+  }
+
+  function normalizeInventoryStatus(rawStatus) {
+    const cleaned = String(rawStatus ?? '').trim();
+    const match = INVENTORY_STATUS_OPTIONS.find(
+      (opt) => opt.toLowerCase() === cleaned.toLowerCase()
+    );
+    return match || 'Mochila';
+  }
+
+  function isItemCarried(status) {
+    return normalizeInventoryStatus(status) !== 'Guardado';
+  }
+
+  function updateInventoryFormTotalWeight() {
+    if (!invFormPesoTotalEl) return;
+    const total = calcItemTotalWeight(invFormQtdEl?.value, invFormPesoEl?.value);
+    invFormPesoTotalEl.value = formatWeight(total);
+  }
 
   function closeInventoryForm() {
     if (!inventoryFormEl) return;
     editingInventoryId = null;
     inventoryFormEl.reset();
+    if (invFormQtdEl) invFormQtdEl.value = '1';
+    if (invFormStatusEl) invFormStatusEl.value = 'Mochila';
+    updateInventoryFormTotalWeight();
     inventoryFormEl.hidden = true;
   }
 
@@ -611,15 +654,18 @@
       editingInventoryId = record.id;
       inventoryFormTitleEl.textContent = 'Editar Item';
       invFormItemEl.value = record.item || '';
-      invFormQtdEl.value = record.qtd ?? '';
-      invFormPesoEl.value = record.peso ?? '';
-      invFormDurEl.value = record.dur || '';
-      invFormValEl.value = record.val || '';
+      invFormDescEl.value = record.descricao || '';
+      invFormQtdEl.value = record.qtd ?? '1';
+      invFormStatusEl.value = normalizeInventoryStatus(record.status);
+      invFormPesoEl.value = record.pesoUnit ?? '';
     } else {
       editingInventoryId = null;
       inventoryFormTitleEl.textContent = 'Novo Item';
       inventoryFormEl.reset();
+      invFormQtdEl.value = '1';
+      invFormStatusEl.value = 'Mochila';
     }
+    updateInventoryFormTotalWeight();
     inventoryFormEl.hidden = false;
     invFormItemEl.focus();
   }
@@ -637,8 +683,13 @@
     }
 
     inventoryItems.forEach((rec) => {
+      const status = normalizeInventoryStatus(rec.status);
+      const carried = isItemCarried(status);
+      const pesoUnitNum = parseDecimalValue(rec.pesoUnit);
+      const pesoTotalNum = calcItemTotalWeight(rec.qtd, rec.pesoUnit);
+
       const card = document.createElement('article');
-      card.className = 'dynamic-card inventory-card';
+      card.className = `dynamic-card inventory-card${carried ? '' : ' inventory-card-stored'}`;
       card.dataset.recordId = rec.id;
 
       const header = document.createElement('div');
@@ -652,12 +703,10 @@
       title.textContent = rec.item || 'Item sem nome';
       titleWrap.appendChild(title);
 
-      if (rec.qtd !== '' && rec.qtd !== undefined) {
-        const qtdBadge = document.createElement('span');
-        qtdBadge.className = 'card-qty-badge';
-        qtdBadge.textContent = `×${rec.qtd}`;
-        titleWrap.appendChild(qtdBadge);
-      }
+      const statusBadge = document.createElement('span');
+      statusBadge.className = `inv-item-status-badge inv-status-${status.toLowerCase()}`;
+      statusBadge.textContent = carried ? status : `${status} (fora da carga)`;
+      titleWrap.appendChild(statusBadge);
 
       const actions = document.createElement('div');
       actions.className = 'card-actions no-print';
@@ -682,6 +731,14 @@
 
       actions.append(btnEdit, btnRemove);
       header.append(titleWrap, actions);
+      card.appendChild(header);
+
+      if (rec.descricao) {
+        const desc = document.createElement('p');
+        desc.className = 'inventory-card-desc';
+        desc.textContent = rec.descricao;
+        card.appendChild(desc);
+      }
 
       const meta = document.createElement('div');
       meta.className = 'card-meta-grid inventory-meta-grid';
@@ -699,12 +756,12 @@
         meta.appendChild(box);
       };
 
-      addMeta('Qtd', rec.qtd);
-      addMeta('Peso (Kg)', rec.peso);
-      addMeta('Durabilidade', rec.dur);
-      addMeta('Valor', rec.val);
+      addMeta('Qtd / Cargas', rec.qtd !== '' ? rec.qtd : '1');
+      addMeta('Status', status);
+      addMeta('Peso Unit. (kg)', Number.isFinite(pesoUnitNum) ? formatWeight(pesoUnitNum) : '0');
+      addMeta('Peso Total (kg)', formatWeight(pesoTotalNum));
 
-      card.append(header, meta);
+      card.appendChild(meta);
       inventoryListEl.appendChild(card);
     });
   }
@@ -719,24 +776,38 @@
     if (btnCancel) {
       btnCancel.addEventListener('click', () => closeInventoryForm());
     }
+    if (invFormQtdEl) {
+      invFormQtdEl.addEventListener('input', updateInventoryFormTotalWeight);
+    }
+    if (invFormPesoEl) {
+      invFormPesoEl.addEventListener('input', updateInventoryFormTotalWeight);
+    }
     if (inventoryFormEl) {
       inventoryFormEl.addEventListener('submit', (e) => {
         e.preventDefault();
         const item = invFormItemEl.value.trim();
+        const descricao = invFormDescEl.value.trim();
         const qtd = invFormQtdEl.value.trim();
-        const peso = invFormPesoEl.value.trim();
-        const dur = invFormDurEl.value.trim();
-        const val = invFormValEl.value.trim();
+        const status = normalizeInventoryStatus(invFormStatusEl.value);
+        const pesoUnit = invFormPesoEl.value.trim();
 
         if (!item) {
           invFormItemEl.focus();
           return;
         }
 
+        const payload = {
+          item,
+          descricao,
+          qtd: qtd === '' ? '1' : qtd,
+          status,
+          pesoUnit,
+        };
+
         const previousInventoryItems = inventoryItems;
         if (editingInventoryId) {
           inventoryItems = inventoryItems.map((rec) =>
-            rec.id === editingInventoryId ? { ...rec, item, qtd, peso, dur, val } : rec
+            rec.id === editingInventoryId ? { id: rec.id, ...payload } : rec
           );
         } else {
           const usedIds = new Set(inventoryItems.map((rec) => rec.id));
@@ -744,11 +815,7 @@
             ...inventoryItems,
             {
               id: generateUniqueId('inv', usedIds),
-              item,
-              qtd,
-              peso,
-              dur,
-              val,
+              ...payload,
             },
           ];
         }
@@ -773,15 +840,11 @@
 
     let total = 0;
     inventoryItems.forEach((rec) => {
-      const qtdRaw = String(rec.qtd ?? '').trim().replace(',', '.');
-      const pesoRaw = String(rec.peso ?? '').trim().replace(',', '.');
-      const peso = parseFloat(pesoRaw);
-      if (Number.isNaN(peso)) return;
-      const qtd = parseFloat(qtdRaw);
-      total += Number.isNaN(qtd) ? peso : qtd * peso;
+      if (!isItemCarried(rec.status)) return;
+      total += calcItemTotalWeight(rec.qtd, rec.pesoUnit);
     });
 
-    pesoTotalEl.value = total.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
+    pesoTotalEl.value = formatWeight(total);
     const maxPeso = getAttrValue('FOR') * 5;
     pesoMaxEl.value = maxPeso;
     const isOver = total > maxPeso;
@@ -999,6 +1062,13 @@
       }));
   }
 
+  function buildLegacyInventoryDescription(dur, val) {
+    const parts = [];
+    if (dur) parts.push(`Durabilidade: ${dur}`);
+    if (val) parts.push(`Valor: ${val}`);
+    return parts.join(' • ');
+  }
+
   function migrateLegacyInventory(fields) {
     if (!fields || typeof fields !== 'object') return [];
     const grouped = new Map();
@@ -1018,11 +1088,11 @@
       .filter((r) => r.qtd || r.item || r.peso || r.dur || r.val)
       .map(({ qtd, item, peso, dur, val }) => ({
         id: generateRecordId('inv'),
-        qtd,
         item,
-        peso,
-        dur,
-        val,
+        descricao: buildLegacyInventoryDescription(dur, val),
+        qtd: qtd || '1',
+        status: 'Mochila',
+        pesoUnit: peso,
       }));
   }
 
@@ -1087,13 +1157,20 @@
           id = generateUniqueId('inv', usedIds);
         }
 
+        const rawDesc = String(entry.descricao ?? entry.description ?? '').trim();
+        const legacyDur = String(entry.dur ?? '').trim();
+        const legacyVal = String(entry.val ?? '').trim();
+        const descricao = rawDesc || buildLegacyInventoryDescription(legacyDur, legacyVal);
+        const rawQtd = String(entry.qtd ?? '').trim();
+        const rawPesoUnit = String(entry.pesoUnit ?? entry.peso ?? '').trim();
+
         return {
           id,
-          qtd: String(entry.qtd ?? '').trim(),
           item: String(entry.item ?? '').trim(),
-          peso: String(entry.peso ?? '').trim(),
-          dur: String(entry.dur ?? '').trim(),
-          val: String(entry.val ?? '').trim(),
+          descricao,
+          qtd: rawQtd === '' ? '1' : rawQtd,
+          status: normalizeInventoryStatus(entry.status),
+          pesoUnit: rawPesoUnit,
         };
       });
   }
