@@ -9,69 +9,94 @@
 </head>
 
 <body>
-  <!-- Barra superior de ações -->
+  <!-- Barra superior compacta de identificação e menu -->
   <header class="toolbar no-print">
     <div class="toolbar-left">
       <div class="brand-badge">
         <span class="brand-sys">SISTEMA</span>
         <span class="brand-2d6">+2D6</span>
       </div>
-      <label class="campaign-mode-label" title="Define o cálculo automático de PVs Totais e Limite de Morte">
-        Estilo:
-        <select id="campaign-mode">
-          <option value="realistic">Realista (10 + CON + FOR)</option>
-          <option value="heroic">Heroico (20 + CON + FOR)</option>
-        </select>
-      </label>
-      <label class="campaign-mode-label" title="Define o cálculo base de PEs Totais">
-        PEs:
-        <select id="pe-mode">
-          <option value="10">Baixo Poder (POD + 10)</option>
-          <option value="20">Médio Poder (POD + 20)</option>
-          <option value="30">Alto Poder (POD + 30)</option>
-        </select>
-      </label>
     </div>
-    <div class="toolbar-actions">
-      <span id="sync-status" class="sync-status" hidden></span>
-      <button type="button" id="btn-sheets" hidden title="Gerenciar suas fichas salvas na nuvem">Minhas Fichas</button>
-      <button type="button" id="btn-auth" class="btn-auth-primary" title="Entrar ou gerenciar conta">Entrar</button>
-      <button type="button" id="btn-theme" title="Alternar entre tema claro e escuro">Tema Claro</button>
-      <button type="button" id="btn-export" title="Baixar ficha em JSON">Exportar JSON</button>
-      <button type="button" id="btn-import" title="Carregar ficha de um arquivo JSON">Importar JSON</button>
-      <input type="file" id="import-file" accept="application/json" hidden>
-      <button type="button" id="btn-print" title="Imprimir ou Salvar como PDF">Imprimir / PDF</button>
-      <button type="button" id="btn-clear" class="btn-danger" title="Limpar todos os campos">Limpar</button>
+    <div class="toolbar-controls">
+      <button type="button" id="btn-theme" class="toolbar-pill-btn" title="Alternar entre tema claro e escuro">Tema Claro</button>
+      <div class="tools-menu-wrap" id="tools-menu-wrap">
+        <button type="button" id="btn-tools-menu" class="toolbar-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="tools-menu-panel" title="Abrir menu de ferramentas">&#9776;</button>
+        <div class="tools-menu-panel" id="tools-menu-panel" role="menu" hidden>
+          <div class="tools-menu-group">
+            <span class="tools-menu-group-title">Gerenciamento</span>
+            <button type="button" id="btn-sheets" class="tools-menu-item menu-icon-sheets" role="menuitem" hidden title="Gerenciar suas fichas salvas na nuvem">Minhas Fichas</button>
+            <button type="button" id="btn-auth" class="tools-menu-item menu-icon-account menu-item-accent" role="menuitem" title="Entrar ou gerenciar conta">Entrar</button>
+          </div>
+          <div class="tools-menu-divider"></div>
+          <div class="tools-menu-group">
+            <span class="tools-menu-group-title">Arquivos</span>
+            <button type="button" id="btn-export" class="tools-menu-item menu-icon-export" role="menuitem" title="Baixar ficha em JSON">Exportar JSON</button>
+            <button type="button" id="btn-import" class="tools-menu-item menu-icon-import" role="menuitem" title="Carregar ficha de um arquivo JSON">Importar JSON</button>
+            <input type="file" id="import-file" accept="application/json" hidden>
+            <button type="button" id="btn-print" class="tools-menu-item menu-icon-print" role="menuitem" title="Imprimir ou Salvar como PDF">Imprimir / PDF</button>
+          </div>
+          <div class="tools-menu-divider"></div>
+          <div class="tools-menu-group">
+            <span class="tools-menu-group-title">Outras ações</span>
+            <button type="button" id="btn-clear" class="tools-menu-item menu-icon-clear menu-item-danger" role="menuitem" title="Limpar todos os campos">Limpar</button>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="sheet" id="character-sheet">
-    <!-- CABEÇALHO DO PERSONAGEM -->
+    <!-- CABEÇALHO DO PERSONAGEM + CONFIGURAÇÕES -->
     <section class="sheet-header">
-      <div class="portrait-box" id="portrait-box" title="Clique para adicionar uma imagem">
-        <img id="portrait-img" alt="Retrato do personagem" hidden>
-        <div class="portrait-placeholder" id="portrait-placeholder">
-          <span>+</span>
+      <div class="sheet-header-identity">
+        <div class="portrait-box" id="portrait-box" title="Clique para adicionar uma imagem">
+          <img id="portrait-img" alt="Retrato do personagem" hidden>
+          <div class="portrait-placeholder" id="portrait-placeholder">
+            <span>+</span>
+          </div>
+          <button type="button" id="btn-remove-portrait" class="remove-portrait no-print" title="Remover imagem"
+            hidden>&times;</button>
+          <input type="file" id="portrait-input" accept="image/*" hidden>
         </div>
-        <button type="button" id="btn-remove-portrait" class="remove-portrait no-print" title="Remover imagem"
-          hidden>&times;</button>
-        <input type="file" id="portrait-input" accept="image/*" hidden>
+
+        <div class="header-fields">
+          <div class="header-line header-line-name">
+            <label for="nome">PERSONAGEM</label>
+            <input type="text" id="nome" placeholder="Nome do personagem" data-save>
+            <span id="sync-status" class="sync-status no-print" hidden></span>
+          </div>
+          <div class="header-line">
+            <label for="jogador">JOGADOR</label>
+            <input type="text" id="jogador" placeholder="Seu nome" data-save>
+          </div>
+          <div class="header-line header-line-full">
+            <label for="aparencia">APARÊNCIA E PERSONALIDADE</label>
+            <input type="text" id="aparencia" placeholder="Resumo rápido" data-save>
+          </div>
+        </div>
       </div>
 
-      <div class="header-fields">
-        <div class="header-line">
-          <label for="nome">PERSONAGEM</label>
-          <input type="text" id="nome" placeholder="Nome do personagem" data-save>
+      <!-- Configurações da ficha (recolhível) -->
+      <details class="sheet-config-details no-print">
+        <summary class="sheet-config-summary">Configurações da ficha (Estilo e PEs)</summary>
+        <div class="sheet-config-body">
+          <label class="campaign-mode-label" title="Define o cálculo automático de PVs Totais e Limite de Morte">
+            <span>Estilo</span>
+            <select id="campaign-mode">
+              <option value="realistic">Realista (10 + CON + FOR)</option>
+              <option value="heroic">Heroico (20 + CON + FOR)</option>
+            </select>
+          </label>
+          <label class="campaign-mode-label" title="Define o cálculo base de PEs Totais">
+            <span>PEs</span>
+            <select id="pe-mode">
+              <option value="10">Baixo Poder (POD + 10)</option>
+              <option value="20">Médio Poder (POD + 20)</option>
+              <option value="30">Alto Poder (POD + 30)</option>
+            </select>
+          </label>
         </div>
-        <div class="header-line">
-          <label for="jogador">JOGADOR</label>
-          <input type="text" id="jogador" placeholder="Seu nome" data-save>
-        </div>
-        <div class="header-line header-line-full">
-          <label for="aparencia">APARÊNCIA E PERSONALIDADE</label>
-          <input type="text" id="aparencia" placeholder="Resumo rápido" data-save>
-        </div>
-      </div>
+      </details>
     </section>
 
     <!-- GRID PRINCIPAL DE 3 COLUNAS -->

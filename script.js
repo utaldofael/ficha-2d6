@@ -1485,8 +1485,47 @@
     },
   };
 
+  // ---------- Menu de ferramentas do cabeçalho ----------
+  function setupToolsMenu() {
+    const menuWrap = document.getElementById('tools-menu-wrap');
+    const menuBtn = document.getElementById('btn-tools-menu');
+    const menuPanel = document.getElementById('tools-menu-panel');
+    if (!menuWrap || !menuBtn || !menuPanel) return;
+
+    const setMenuOpen = (open) => {
+      menuPanel.hidden = !open;
+      menuBtn.setAttribute('aria-expanded', String(open));
+    };
+
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMenuOpen(menuPanel.hidden);
+    });
+
+    menuPanel.addEventListener('click', (e) => {
+      const clickedItem = e.target.closest('button.tools-menu-item');
+      if (clickedItem) {
+        setMenuOpen(false);
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!menuPanel.hidden && !menuWrap.contains(e.target)) {
+        setMenuOpen(false);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !menuPanel.hidden) {
+        setMenuOpen(false);
+        menuBtn.focus();
+      }
+    });
+  }
+
   // ---------- Inicialização ----------
   initTheme();
+  setupToolsMenu();
   setupTabsAndSteps();
   setupCombatDynamic();
   setupInventoryDynamic();
