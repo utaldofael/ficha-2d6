@@ -1,6 +1,7 @@
 (() => {
   const STORAGE_KEY = 'ficha_2d6_v1';
   const THEME_KEY = 'ficha_2d6_theme';
+  const SOUND_KEY = 'ficha_2d6_sound';
   const ATB_OPTIONS = ['', 'FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR', 'POD'];
   const EXTRA_DAMAGE_TYPES = ['Balístico', 'Cortante', 'Perfurante'];
   const SKILL_NAMES = [
@@ -222,6 +223,306 @@
   let isRollAnimating = false;
   let activeRollToken = 0;
   let rollAnimationTimer = null;
+  let soundEnabled = true;
+  let audioCtx = null;
+  let cachedNoiseBuffer = null;
+  let activeSoundBus = null;
+  let activeSoundSources = new Set();
+  let specialSoundTimer = null;
+
+  // ---------- Efeitos Sonoros (Web Audio API) ----------
+  function getAudioContext() {
+    if (!soundEnabled) return null;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!audioCtx) {
+        audioCtx = new AudioCtx();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    } catch {
+      return null;
+    }
+  }
+
+  function getNoiseBuffer(ctx) {
+    if (cachedNoiseBuffer && cachedNoiseBuffer.sampleRate === ctx.sampleRate) {
+      return cachedNoiseBuffer;
+    }
+    const length = Math.floor(ctx.sampleRate * 0.25);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i += 1) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    cachedNoiseBuffer = buffer;
+    return buffer;
+  }
+
+  function getActiveSoundBus(ctx) {
+    if (!activeSoundBus) {
+      const bus = ctx.createGain();
+      bus.gain.setValueAtTime(1, ctx.currentTime);
+      bus.connect(ctx.destination);
+      activeSoundBus = bus;
+    }
+    return activeSoundBus;
+  }
+
+  function registerAudioSource(src) {
+    activeSoundSources.add(src);
+    src.onended = () => {
+      activeSoundSources.delete(src);
+    };
+  }
+
+  function stopDiceSounds() {
+    if (specialSoundTimer !== null) {
+      clearTimeout(specialSoundTimer);
+      specialSoundTimer = null;
+    }
+    if (!audioCtx) {
+      activeSoundSources.clear();
+      activeSoundBus = null;
+      return;
+    }
+    try {
+      const now = audioCtx.currentTime;
+      const busToStop = activeSoundBus;
+      const sourcesToStop = Array.from(activeSoundSources);
+      activeSoundBus = null;
+      activeSoundSources.clear();
+
+      if (busToStop) {
+        busToStop.gain.cancelScheduledValues(now);
+        busToStop.gain.setValueAtTime(Math.max(busToStop.gain.value, 0.0001), now);
+        busToStop.gain.exponentialRampToValueAtTime(0.0001, now + 0.025);
+      }
+
+      sourcesToStop.forEach((src) => {
+        try {
+          src.stop(now + 0.03);
+        } catch {
+          // Fonte já encerrada
+        }
+      });
+
+      if (busToStop) {
+        setTimeout(() => {
+          try {
+            busToStop.disconnect();
+          } catch {
+            // Já desconectado
+          }
+        }, 60);
+      }
+    } catch {
+      activeSoundSources.clear();
+      activeSoundBus = null;
+    }
+  }
+
+  function scheduleWoodTap(ctx, bus, startTime, volume, pitchCenter, resonanceHz) {
+    const noiseSrc = ctx.createBufferSource();
+    noiseSrc.buffer = getNoiseBuffer(ctx);
+
+    const bandpass = ctx.createBiquadFilter();
+    bandpass.type = 'bandpass';
+    bandpass.frequency.setValueAtTime(pitchCenter, startTime);
+    bandpass.Q.setValueAtTime(4.2, startTime);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, startTime);
+    noiseGain.gain.linearRampToValueAtTime(volume, startTime + 0.003);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.026);
+
+    noiseSrc.connect(bandpass);
+    bandpass.connect(noiseGain);
+    noiseGain.connect(bus);
+
+    registerAudioSource(noiseSrc);
+    noiseSrc.start(startTime);
+    noiseSrc.stop(startTime + 0.032);
+
+    const bodyOsc = ctx.createOscillator();
+    bodyOsc.type = 'sine';
+    bodyOsc.frequency.setValueAtTime(resonanceHz, startTime);
+    bodyOsc.frequency.exponentialRampToValueAtTime(resonanceHz * 0.58, startTime + 0.024);
+
+    const bodyGain = ctx.createGain();
+    bodyGain.gain.setValueAtTime(0.0001, startTime);
+    bodyGain.gain.linearRampToValueAtTime(volume * 0.55, startTime + 0.002);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.026);
+
+    bodyOsc.connect(bodyGain);
+    bodyGain.connect(bus);
+
+    registerAudioSource(bodyOsc);
+    bodyOsc.start(startTime);
+    bodyOsc.stop(startTime + 0.03);
+  }
+
+  function playDiceRollSound(diceCount = 2, durationMs = ROLL_ANIMATION_MS) {
+    if (!soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    try {
+      const bus = getActiveSoundBus(ctx);
+      const baseTime = ctx.currentTime + 0.015;
+      const maxSpanSec = Math.max(0.6, (durationMs - 180) / 1000);
+      const tapCount = Math.min(15, 10 + Math.min(diceCount, 5));
+
+      let elapsed = 0;
+      for (let i = 0; i < tapCount; i += 1) {
+        const progress = i / Math.max(1, tapCount - 1);
+        const step = 0.055 + progress * progress * 0.145 + Math.random() * 0.022;
+        if (i > 0) elapsed += step;
+        if (elapsed > maxSpanSec) break;
+
+        const vol = (0.072 - progress * 0.032) * (0.85 + Math.random() * 0.3);
+        const pitch = 1150 + Math.random() * 1050;
+        const resonance = 270 + Math.random() * 190;
+        scheduleWoodTap(ctx, bus, baseTime + elapsed, Math.max(0.02, vol), pitch, resonance);
+      }
+    } catch {
+      // Falha silenciosa se o navegador bloquear áudio
+    }
+  }
+
+  function playDiceImpactSound(diceCount = 2) {
+    if (!soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    try {
+      const bus = getActiveSoundBus(ctx);
+      const now = ctx.currentTime + 0.005;
+
+      const triggerThud = (time, gainScale) => {
+        const thudOsc = ctx.createOscillator();
+        thudOsc.type = 'sine';
+        thudOsc.frequency.setValueAtTime(185 + Math.random() * 25, time);
+        thudOsc.frequency.exponentialRampToValueAtTime(78, time + 0.075);
+
+        const thudGain = ctx.createGain();
+        thudGain.gain.setValueAtTime(0.0001, time);
+        thudGain.gain.linearRampToValueAtTime(0.15 * gainScale, time + 0.005);
+        thudGain.gain.exponentialRampToValueAtTime(0.0001, time + 0.085);
+
+        thudOsc.connect(thudGain);
+        thudGain.connect(bus);
+        registerAudioSource(thudOsc);
+        thudOsc.start(time);
+        thudOsc.stop(time + 0.095);
+
+        scheduleWoodTap(
+          ctx,
+          bus,
+          time,
+          0.11 * gainScale,
+          1350 + Math.random() * 350,
+          310 + Math.random() * 60
+        );
+      };
+
+      triggerThud(now, 1);
+      if (diceCount >= 2) {
+        triggerThud(now + 0.055, 0.58);
+      }
+    } catch {
+      // Falha silenciosa
+    }
+  }
+
+  function playCriticalSound() {
+    if (!soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    try {
+      const bus = getActiveSoundBus(ctx);
+      const now = ctx.currentTime + 0.01;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(3000, now);
+      filter.connect(bus);
+
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        const start = now + idx * 0.06;
+        const osc = ctx.createOscillator();
+        osc.type = idx === notes.length - 1 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, start);
+
+        const gain = ctx.createGain();
+        const peak = idx === notes.length - 1 ? 0.095 : 0.072;
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(peak, start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.38);
+
+        osc.connect(gain);
+        gain.connect(filter);
+        registerAudioSource(osc);
+        osc.start(start);
+        osc.stop(start + 0.4);
+      });
+    } catch {
+      // Falha silenciosa
+    }
+  }
+
+  function playDisasterSound() {
+    if (!soundEnabled) return;
+    const ctx = getAudioContext();
+    if (!ctx) return;
+
+    try {
+      const bus = getActiveSoundBus(ctx);
+      const now = ctx.currentTime + 0.01;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(420, now);
+      filter.connect(bus);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'triangle';
+      osc1.frequency.setValueAtTime(148, now);
+      osc1.frequency.exponentialRampToValueAtTime(74, now + 0.34);
+
+      const gain1 = ctx.createGain();
+      gain1.gain.setValueAtTime(0.0001, now);
+      gain1.gain.linearRampToValueAtTime(0.14, now + 0.012);
+      gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.38);
+
+      osc1.connect(gain1);
+      gain1.connect(filter);
+      registerAudioSource(osc1);
+      osc1.start(now);
+      osc1.stop(now + 0.4);
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'sine';
+      osc2.frequency.setValueAtTime(98, now + 0.05);
+      osc2.frequency.exponentialRampToValueAtTime(52, now + 0.38);
+
+      const gain2 = ctx.createGain();
+      gain2.gain.setValueAtTime(0.0001, now + 0.05);
+      gain2.gain.linearRampToValueAtTime(0.11, now + 0.07);
+      gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
+
+      osc2.connect(gain2);
+      gain2.connect(filter);
+      registerAudioSource(osc2);
+      osc2.start(now + 0.05);
+      osc2.stop(now + 0.44);
+    } catch {
+      // Falha silenciosa
+    }
+  }
 
   function rollDie(sides = 6) {
     return Math.floor(Math.random() * sides) + 1;
@@ -267,6 +568,7 @@
       clearTimeout(rollAnimationTimer);
       rollAnimationTimer = null;
     }
+    stopDiceSounds();
     activeRollToken += 1;
     isRollAnimating = false;
     if (btnRollAgainEl) btnRollAgainEl.disabled = false;
@@ -453,11 +755,24 @@
       if (rollFinalValueEl) rollFinalValueEl.textContent = String(finalValue);
     }
 
+    const hasDice = Array.isArray(diceEntries) && diceEntries.length > 0;
     const revealFinalState = () => {
       isRollAnimating = false;
       rollAnimationTimer = null;
       rollDialogEl.dataset.rollState = 'done';
       rollDialogEl.dataset.rollOutcome = outcome;
+
+      if (hasDice) {
+        playDiceImpactSound(diceEntries.length);
+        if (outcome === 'critical' || outcome === 'disaster') {
+          specialSoundTimer = setTimeout(() => {
+            specialSoundTimer = null;
+            if (myToken !== activeRollToken || rollModalEl.hidden) return;
+            if (outcome === 'critical') playCriticalSound();
+            else if (outcome === 'disaster') playDisasterSound();
+          }, 95);
+        }
+      }
 
       if (rollSpecialBannerEl) {
         if (bannerText) {
@@ -513,6 +828,7 @@
     }
 
     rollModalEl.hidden = false;
+    playDiceRollSound(diceEntries.length, ROLL_ANIMATION_MS);
 
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -2996,6 +3312,55 @@
     });
   }
 
+  // ---------- Preferência de Áudio das Rolagens ----------
+  const btnSound = document.getElementById('btn-sound');
+  const soundBtnLabelEl = document.getElementById('sound-btn-label');
+
+  function applySoundPreference(enabled) {
+    soundEnabled = Boolean(enabled);
+    if (!soundEnabled) {
+      stopDiceSounds();
+    }
+    if (btnSound) {
+      btnSound.setAttribute('aria-pressed', String(soundEnabled));
+      btnSound.classList.toggle('is-muted', !soundEnabled);
+      btnSound.title = soundEnabled
+        ? 'Sons das rolagens: Ativados (clique para desativar)'
+        : 'Sons das rolagens: Desativados (clique para ativar)';
+      const iconOn = btnSound.querySelector('.sound-icon-on');
+      const iconOff = btnSound.querySelector('.sound-icon-off');
+      if (iconOn) iconOn.hidden = !soundEnabled;
+      if (iconOff) iconOff.hidden = soundEnabled;
+    }
+    if (soundBtnLabelEl) {
+      soundBtnLabelEl.textContent = soundEnabled ? 'Som' : 'Mudo';
+    }
+  }
+
+  function initSoundPreference() {
+    try {
+      const saved = localStorage.getItem(SOUND_KEY);
+      applySoundPreference(saved !== 'off');
+    } catch {
+      applySoundPreference(true);
+    }
+  }
+
+  if (btnSound) {
+    btnSound.addEventListener('click', () => {
+      const next = !soundEnabled;
+      try {
+        localStorage.setItem(SOUND_KEY, next ? 'on' : 'off');
+      } catch {
+        // Ignora erro de armazenamento local
+      }
+      applySoundPreference(next);
+      if (next) {
+        getAudioContext();
+      }
+    });
+  }
+
   // ---------- Tema Escuro ----------
   const btnTheme = document.getElementById('btn-theme');
 
@@ -3148,6 +3513,7 @@
 
   // ---------- Inicialização ----------
   initTheme();
+  initSoundPreference();
   setupToolsMenu();
   setupTabsAndSteps();
   setupCombatDynamic();

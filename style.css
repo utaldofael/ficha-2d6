@@ -126,6 +126,31 @@ textarea:focus {
   border-color: var(--accent);
 }
 
+.toolbar-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.toolbar-sound-btn .sound-icon {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.toolbar-sound-btn .sound-icon[hidden] {
+  display: none;
+}
+
+.toolbar-sound-btn.is-muted {
+  color: var(--muted);
+  opacity: 0.8;
+}
+
+.toolbar-sound-btn.is-muted .sound-icon {
+  color: var(--muted);
+}
+
 .tools-menu-wrap {
   position: relative;
 }

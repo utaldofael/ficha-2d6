@@ -18,6 +18,17 @@
       </div>
     </div>
     <div class="toolbar-controls">
+      <button type="button" id="btn-sound" class="toolbar-pill-btn toolbar-sound-btn" aria-pressed="true" title="Sons das rolagens: Ativados">
+        <svg class="sound-icon sound-icon-on" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+          <path d="M3 7.5h3.2L10.5 4v12l-4.3-3.5H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" fill="currentColor" />
+          <path d="M13.3 7.2a4 4 0 0 1 0 5.6M15.4 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+        <svg class="sound-icon sound-icon-off" viewBox="0 0 20 20" width="14" height="14" aria-hidden="true" hidden>
+          <path d="M3 7.5h3.2L10.5 4v12l-4.3-3.5H3a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1Z" fill="currentColor" />
+          <path d="m13 7.5 4.5 5m0-5-4.5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span class="sound-btn-label" id="sound-btn-label">Som</span>
+      </button>
       <button type="button" id="btn-theme" class="toolbar-pill-btn" title="Alternar entre tema claro e escuro">Tema Claro</button>
       <div class="tools-menu-wrap" id="tools-menu-wrap">
         <button type="button" id="btn-tools-menu" class="toolbar-menu-btn" aria-haspopup="true" aria-expanded="false" aria-controls="tools-menu-panel" title="Abrir menu de ferramentas">&#9776;</button>
