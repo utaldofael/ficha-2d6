@@ -873,7 +873,8 @@ textarea:focus {
 /* Abas da direita */
 .tabs-nav {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 6px 14px;
   border-bottom: 1px solid var(--border);
   margin-bottom: 12px;
 }
@@ -2305,6 +2306,298 @@ textarea:focus {
   outline: none;
 }
 
+/* Histórico de Rolagens */
+.roll-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.roll-history-title-wrap {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.roll-history-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.roll-history-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-alt);
+}
+
+.roll-history-clear-btn {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
+
+.roll-history-clear-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.roll-history-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.history-filter-btn {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--panel-alt);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.history-filter-btn:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.history-filter-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.roll-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.history-card {
+  gap: 6px;
+}
+
+.history-card[data-roll-outcome="critical"] {
+  border-color: #16a34a;
+}
+
+.history-card[data-roll-outcome="disaster"] {
+  border-color: #dc2626;
+}
+
+.history-card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.history-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.history-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.history-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+
+.history-type-pericia {
+  background: var(--focus-bg);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.history-type-ataque {
+  background: rgba(59, 130, 246, 0.14);
+  color: #60a5fa;
+  border-color: #3b82f6;
+}
+
+[data-theme="light"] .history-type-ataque {
+  color: #1d4ed8;
+}
+
+.history-type-dano {
+  background: rgba(217, 119, 6, 0.14);
+  color: #f59e0b;
+  border-color: var(--pe-bar);
+}
+
+[data-theme="light"] .history-type-dano {
+  color: #b45309;
+}
+
+.history-special-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.35px;
+  white-space: nowrap;
+}
+
+.history-special-critical {
+  background: rgba(22, 163, 74, 0.16);
+  color: #22c55e;
+  border: 1px solid #16a34a;
+}
+
+[data-theme="light"] .history-special-critical {
+  color: #15803d;
+}
+
+.history-special-disaster {
+  background: rgba(220, 38, 38, 0.16);
+  color: #f87171;
+  border: 1px solid #dc2626;
+}
+
+[data-theme="light"] .history-special-disaster {
+  color: #b91c1c;
+}
+
+.history-timestamp {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.history-total-box {
+  flex-shrink: 0;
+  min-width: 54px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--focus-bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+
+.history-card[data-roll-outcome="critical"] .history-total-box {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.15);
+}
+
+.history-card[data-roll-outcome="disaster"] .history-total-box {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.15);
+}
+
+.history-card[data-roll-type="dano"] .history-total-box {
+  border-color: var(--pe-bar);
+  background: rgba(217, 119, 6, 0.14);
+}
+
+.history-total-label {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--muted);
+}
+
+.history-total-value {
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.history-card-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+}
+
+.history-dice-row,
+.history-detail-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.history-detail-label {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.history-detail-value {
+  color: var(--ink);
+  word-break: break-word;
+}
+
+.history-dice-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.history-die-chip {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel-bg);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.history-dice-sum {
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.history-card[data-roll-type="dano"] .history-dice-sum {
+  color: #f59e0b;
+}
+
+[data-theme="light"] .history-card[data-roll-type="dano"] .history-dice-sum {
+  color: #b45309;
+}
+
 /* Responsividade */
 @media (max-width: 768px) {
   body {
@@ -2450,7 +2743,8 @@ textarea:focus {
   .sheet[data-mobile-view="combate"] .col-right,
   .sheet[data-mobile-view="habilidades"] .col-right,
   .sheet[data-mobile-view="inventario"] .col-right,
-  .sheet[data-mobile-view="descricao"] .col-right {
+  .sheet[data-mobile-view="descricao"] .col-right,
+  .sheet[data-mobile-view="historico"] .col-right {
     display: block;
   }
 }

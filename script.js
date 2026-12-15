@@ -46,9 +46,14 @@
   const portraitInput = document.getElementById('portrait-input');
   const btnRemovePortrait = document.getElementById('btn-remove-portrait');
 
-  // Estado dinâmico de Combate e Inventário
+  // Estado dinâmico de Combate, Inventário e Histórico de Rolagens
+  const MAX_ROLL_HISTORY = 200;
+  const ROLL_HISTORY_TYPES = ['pericia', 'ataque', 'dano'];
+  const ROLL_HISTORY_OUTCOMES = ['normal', 'critical', 'disaster', 'damage'];
   let combatItems = [];
   let inventoryItems = [];
+  let rollHistory = [];
+  let rollHistoryFilter = 'all';
   let editingCombatId = null;
   let editingInventoryId = null;
 
@@ -368,6 +373,24 @@
     const isCritical = d1 === 6 && d2 === 6;
     const outcome = isCritical ? 'critical' : isDisaster ? 'disaster' : 'normal';
 
+    const attrModText = atbAbbr
+      ? `Atributo (${atbAbbr}) ${formatSignedMod(attrVal)}`
+      : `Atributo ${formatSignedMod(attrVal)}`;
+    recordRollHistory({
+      type: 'pericia',
+      name: skillName,
+      dice: [d1, d2],
+      diceSum,
+      formula: `2d6 ${formatSignedMod(skillPts)} ${formatSignedMod(attrVal)}`,
+      modifiers: `Perícia ${formatSignedMod(skillPts)} • ${attrModText}`,
+      total,
+      outcome,
+      skillName,
+      skillPts,
+      attr: atbAbbr,
+      attrVal,
+    });
+
     openRollModal({
       kicker: 'TESTE DE PERÍCIA',
       title: skillName,
@@ -429,9 +452,28 @@
     const isCritical = d1 === 6 && d2 === 6;
     const outcome = isCritical ? 'critical' : isDisaster ? 'disaster' : 'normal';
 
+    const attackTitle = item.name || 'Ataque sem nome';
+    const attrModText = atbAbbr
+      ? `Atributo (${atbAbbr}) ${formatSignedMod(attrVal)}`
+      : `Atributo ${formatSignedMod(attrVal)}`;
+    recordRollHistory({
+      type: 'ataque',
+      name: attackTitle,
+      dice: [d1, d2],
+      diceSum,
+      formula: `2d6 ${formatSignedMod(skillPts)} ${formatSignedMod(attrVal)}`,
+      modifiers: `Perícia (${resolvedSkillName}) ${formatSignedMod(skillPts)} • ${attrModText}`,
+      total,
+      outcome,
+      skillName: resolvedSkillName,
+      skillPts,
+      attr: atbAbbr,
+      attrVal,
+    });
+
     openRollModal({
       kicker: 'ROLAGEM DE ATAQUE',
-      title: item.name || 'Ataque sem nome',
+      title: attackTitle,
       outcome,
       bannerText: isCritical
         ? 'Sucesso Crítico! (6 + 6)'
@@ -615,6 +657,29 @@
       breakdownRows.push({ label: 'Tipo de Dano', value: item.damageType });
     }
 
+    const rolledDiceValues = diceEntries.map((d) => d.value);
+    const diceDetails = diceEntries.length > 0 ? `${diceGroupTexts.join(' ')} = ${diceSubtotal}` : '';
+    const modSummary = hasMods
+      ? `Modificadores ${formatSignedMod(modTotal)}`
+      : diceEntries.length === 0
+        ? `Dano fixo ${modTotal}`
+        : 'Sem modificadores';
+
+    recordRollHistory({
+      type: 'dano',
+      name: attackTitle,
+      dice: rolledDiceValues,
+      diceSum: diceSubtotal,
+      formula: parsed.formula,
+      modifiers: item.damageType ? `${modSummary} • ${item.damageType}` : modSummary,
+      total,
+      outcome: 'damage',
+      damageFormula: parsed.formula,
+      diceDetails,
+      modTotal,
+      damageType: item.damageType || '',
+    });
+
     openRollModal({
       kicker: 'ROLAGEM DE DANO',
       title: attackTitle,
@@ -626,6 +691,242 @@
       finalValue: String(total),
       onRollAgain: () => rollCombatDamage(combatId),
     });
+  }
+
+  // ---------- Histórico Permanente de Rolagens ----------
+  const rollHistoryListEl = document.getElementById('roll-history-list');
+  const rollHistoryCountEl = document.getElementById('roll-history-count');
+  const rollHistoryFiltersEl = document.getElementById('roll-history-filters');
+  const btnClearRollHistoryEl = document.getElementById('btn-clear-roll-history');
+
+  function formatRollTimestamp(isoString) {
+    if (!isoString) return '—';
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return String(isoString);
+    return d.toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  }
+
+  function getRollTypeLabel(type) {
+    if (type === 'pericia') return 'Perícia';
+    if (type === 'ataque') return 'Ataque';
+    if (type === 'dano') return 'Dano';
+    return 'Rolagem';
+  }
+
+  function recordRollHistory(entry) {
+    const usedIds = new Set(rollHistory.map((item) => item.id));
+    const record = {
+      id: generateUniqueId('rol', usedIds),
+      type: ROLL_HISTORY_TYPES.includes(entry.type) ? entry.type : 'pericia',
+      name: String(entry.name || 'Rolagem').trim(),
+      timestamp: new Date().toISOString(),
+      dice: Array.isArray(entry.dice) ? entry.dice.map((n) => Number(n) || 0) : [],
+      diceSum: Number(entry.diceSum) || 0,
+      formula: String(entry.formula || '').trim(),
+      modifiers: String(entry.modifiers || '').trim(),
+      total: Number(entry.total) || 0,
+      outcome: ROLL_HISTORY_OUTCOMES.includes(entry.outcome) ? entry.outcome : 'normal',
+    };
+
+    if (record.type === 'pericia' || record.type === 'ataque') {
+      record.skillName = String(entry.skillName || '').trim();
+      record.skillPts = Number(entry.skillPts) || 0;
+      record.attr = String(entry.attr || '').trim();
+      record.attrVal = Number(entry.attrVal) || 0;
+    } else if (record.type === 'dano') {
+      record.damageFormula = String(entry.damageFormula || record.formula).trim();
+      record.diceDetails = String(entry.diceDetails || '').trim();
+      record.modTotal = Number(entry.modTotal) || 0;
+      record.damageType = String(entry.damageType || '').trim();
+    }
+
+    rollHistory = [record, ...rollHistory].slice(0, MAX_ROLL_HISTORY);
+    renderRollHistory();
+    saveSheet();
+  }
+
+  function setRollHistoryFilter(nextFilter) {
+    rollHistoryFilter = nextFilter || 'all';
+    if (rollHistoryFiltersEl) {
+      rollHistoryFiltersEl.querySelectorAll('[data-history-filter]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.historyFilter === rollHistoryFilter);
+      });
+    }
+    renderRollHistory();
+  }
+
+  function renderRollHistory() {
+    if (!rollHistoryListEl) return;
+    rollHistoryListEl.innerHTML = '';
+
+    const totalCount = rollHistory.length;
+    const filtered =
+      rollHistoryFilter === 'all'
+        ? rollHistory
+        : rollHistory.filter((item) => item.type === rollHistoryFilter);
+
+    if (rollHistoryCountEl) {
+      if (rollHistoryFilter === 'all') {
+        rollHistoryCountEl.textContent = `${totalCount} ${totalCount === 1 ? 'registro' : 'registros'}`;
+      } else {
+        rollHistoryCountEl.textContent = `${filtered.length} de ${totalCount}`;
+      }
+    }
+
+    if (btnClearRollHistoryEl) {
+      btnClearRollHistoryEl.disabled = totalCount === 0;
+    }
+
+    if (filtered.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'empty-list-msg';
+      empty.textContent =
+        totalCount === 0
+          ? 'Nenhuma rolagem registrada ainda.'
+          : 'Nenhuma rolagem encontrada para este filtro.';
+      rollHistoryListEl.appendChild(empty);
+      return;
+    }
+
+    filtered.forEach((rec) => {
+      const card = document.createElement('article');
+      card.className = 'dynamic-card history-card';
+      card.dataset.rollOutcome = rec.outcome || 'normal';
+      card.dataset.rollType = rec.type || 'pericia';
+
+      const topRow = document.createElement('div');
+      topRow.className = 'history-card-top';
+
+      const mainInfo = document.createElement('div');
+      mainInfo.className = 'history-card-info';
+
+      const titleRow = document.createElement('div');
+      titleRow.className = 'history-title-row';
+
+      const typeBadge = document.createElement('span');
+      typeBadge.className = `history-type-badge history-type-${rec.type}`;
+      typeBadge.textContent = getRollTypeLabel(rec.type);
+
+      const title = document.createElement('h4');
+      title.className = 'card-title';
+      title.textContent = rec.name || 'Rolagem';
+
+      titleRow.append(typeBadge, title);
+
+      if (rec.outcome === 'critical' || rec.outcome === 'disaster') {
+        const specialBadge = document.createElement('span');
+        specialBadge.className = `history-special-badge history-special-${rec.outcome}`;
+        specialBadge.textContent = rec.outcome === 'critical' ? 'Sucesso Crítico' : 'Desastre';
+        titleRow.appendChild(specialBadge);
+      }
+
+      const timeEl = document.createElement('span');
+      timeEl.className = 'history-timestamp';
+      timeEl.textContent = formatRollTimestamp(rec.timestamp);
+
+      mainInfo.append(titleRow, timeEl);
+
+      const totalBox = document.createElement('div');
+      totalBox.className = 'history-total-box';
+      const totalLbl = document.createElement('span');
+      totalLbl.className = 'history-total-label';
+      totalLbl.textContent = rec.type === 'dano' ? 'DANO' : 'TOTAL';
+      const totalVal = document.createElement('strong');
+      totalVal.className = 'history-total-value';
+      totalVal.textContent = String(rec.total);
+      totalBox.append(totalLbl, totalVal);
+
+      topRow.append(mainInfo, totalBox);
+
+      const details = document.createElement('div');
+      details.className = 'history-card-details';
+
+      if (Array.isArray(rec.dice) && rec.dice.length > 0) {
+        const diceRow = document.createElement('div');
+        diceRow.className = 'history-dice-row';
+
+        const diceLbl = document.createElement('span');
+        diceLbl.className = 'history-detail-label';
+        diceLbl.textContent = 'Dados:';
+        diceRow.appendChild(diceLbl);
+
+        const diceChips = document.createElement('div');
+        diceChips.className = 'history-dice-chips';
+        rec.dice.forEach((val) => {
+          const chip = document.createElement('span');
+          chip.className = 'history-die-chip';
+          chip.textContent = String(val);
+          diceChips.appendChild(chip);
+        });
+        diceRow.appendChild(diceChips);
+
+        const sumSpan = document.createElement('span');
+        sumSpan.className = 'history-dice-sum';
+        sumSpan.textContent = `= ${rec.diceSum}`;
+        diceRow.appendChild(sumSpan);
+
+        details.appendChild(diceRow);
+      }
+
+      const formulaLine = document.createElement('div');
+      formulaLine.className = 'history-detail-line';
+      const fLbl = document.createElement('span');
+      fLbl.className = 'history-detail-label';
+      fLbl.textContent = 'Fórmula:';
+      const fVal = document.createElement('span');
+      fVal.className = 'history-detail-value';
+      fVal.textContent = rec.formula || '—';
+      formulaLine.append(fLbl, fVal);
+      details.appendChild(formulaLine);
+
+      if (rec.modifiers) {
+        const modLine = document.createElement('div');
+        modLine.className = 'history-detail-line';
+        const mLbl = document.createElement('span');
+        mLbl.className = 'history-detail-label';
+        mLbl.textContent = 'Detalhes:';
+        const mVal = document.createElement('span');
+        mVal.className = 'history-detail-value';
+        mVal.textContent = rec.modifiers;
+        modLine.append(mLbl, mVal);
+        details.appendChild(modLine);
+      }
+
+      card.append(topRow, details);
+      rollHistoryListEl.appendChild(card);
+    });
+  }
+
+  function setupRollHistory() {
+    if (rollHistoryFiltersEl) {
+      rollHistoryFiltersEl.querySelectorAll('[data-history-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setRollHistoryFilter(btn.dataset.historyFilter);
+        });
+      });
+    }
+
+    if (btnClearRollHistoryEl) {
+      btnClearRollHistoryEl.addEventListener('click', () => {
+        if (rollHistory.length === 0) return;
+        if (
+          !confirm(
+            'Deseja limpar todo o histórico de rolagens deste personagem? Os demais dados da ficha não serão alterados.'
+          )
+        ) {
+          return;
+        }
+        rollHistory = [];
+        renderRollHistory();
+        saveSheet();
+      });
+    }
   }
 
   function setupSkillRollModal() {
@@ -1708,6 +2009,53 @@
       });
   }
 
+  function normalizeRollHistory(list) {
+    if (!Array.isArray(list)) return [];
+    const usedIds = new Set();
+    return list
+      .filter((entry) => entry && typeof entry === 'object')
+      .map((entry) => {
+        const rawId = typeof entry.id === 'string' ? entry.id.trim() : '';
+        let id;
+        if (rawId && !usedIds.has(rawId)) {
+          id = rawId;
+          usedIds.add(id);
+        } else {
+          id = generateUniqueId('rol', usedIds);
+        }
+
+        const type = ROLL_HISTORY_TYPES.includes(entry.type) ? entry.type : 'pericia';
+        const outcome = ROLL_HISTORY_OUTCOMES.includes(entry.outcome) ? entry.outcome : 'normal';
+        const base = {
+          id,
+          type,
+          name: String(entry.name ?? 'Rolagem').trim() || 'Rolagem',
+          timestamp: typeof entry.timestamp === 'string' ? entry.timestamp : '',
+          dice: Array.isArray(entry.dice) ? entry.dice.map((n) => Number(n) || 0) : [],
+          diceSum: Number(entry.diceSum) || 0,
+          formula: String(entry.formula ?? '').trim(),
+          modifiers: String(entry.modifiers ?? '').trim(),
+          total: Number(entry.total) || 0,
+          outcome,
+        };
+
+        if (type === 'pericia' || type === 'ataque') {
+          base.skillName = String(entry.skillName ?? '').trim();
+          base.skillPts = Number(entry.skillPts) || 0;
+          base.attr = String(entry.attr ?? '').trim();
+          base.attrVal = Number(entry.attrVal) || 0;
+        } else if (type === 'dano') {
+          base.damageFormula = String(entry.damageFormula ?? base.formula).trim();
+          base.diceDetails = String(entry.diceDetails ?? '').trim();
+          base.modTotal = Number(entry.modTotal) || 0;
+          base.damageType = String(entry.damageType ?? '').trim();
+        }
+
+        return base;
+      })
+      .slice(0, MAX_ROLL_HISTORY);
+  }
+
   // ---------- Persistência (localStorage + JSON) ----------
   function collectData() {
     const fields = {};
@@ -1737,6 +2085,10 @@
         extraDamages: Array.isArray(c.extraDamages) ? c.extraDamages.map((ed) => ({ ...ed })) : [],
       })),
       inventoryItems: inventoryItems.map((i) => ({ ...i })),
+      rollHistory: rollHistory.slice(0, MAX_ROLL_HISTORY).map((r) => ({
+        ...r,
+        dice: Array.isArray(r.dice) ? [...r.dice] : [],
+      })),
     };
   }
 
@@ -1750,6 +2102,9 @@
     }
     if (data.inventoryItems !== undefined && !Array.isArray(data.inventoryItems)) {
       throw new Error('Formato inválido para lista de inventário.');
+    }
+    if (data.rollHistory !== undefined && !Array.isArray(data.rollHistory)) {
+      throw new Error('Formato inválido para histórico de rolagens.');
     }
 
     if (hasOwn(data, 'campaignMode') && data.campaignMode) campaignModeEl.value = data.campaignMode;
@@ -1798,6 +2153,12 @@
       migrated = true;
     }
 
+    if (hasOwn(data, 'rollHistory')) {
+      rollHistory = normalizeRollHistory(data.rollHistory);
+    } else {
+      rollHistory = [];
+    }
+
     if (hasOwn(data, 'portrait')) {
       setPortrait(data.portrait || '');
     }
@@ -1808,6 +2169,7 @@
     updateAllCalcRows();
     renderInventoryList();
     updateInventorySummary();
+    renderRollHistory();
 
     return { migrated };
   }
@@ -1850,6 +2212,13 @@
     });
     combatItems = [];
     inventoryItems = [];
+    rollHistory = [];
+    rollHistoryFilter = 'all';
+    if (rollHistoryFiltersEl) {
+      rollHistoryFiltersEl.querySelectorAll('[data-history-filter]').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.historyFilter === 'all');
+      });
+    }
     closeCombatForm();
     closeInventoryForm();
     setPortrait('');
@@ -1857,6 +2226,7 @@
     updateAllCalcRows();
     renderInventoryList();
     updateInventorySummary();
+    renderRollHistory();
   }
 
   function loadSheet() {
@@ -1876,6 +2246,7 @@
     updateAllCalcRows();
     renderInventoryList();
     updateInventorySummary();
+    renderRollHistory();
   }
 
   // ---------- Exportação Completa para PDF / Impressão ----------
@@ -2526,6 +2897,7 @@
             habilidades: 'tab-habilidades',
             inventario: 'tab-inventario',
             descricao: 'tab-descricao',
+            historico: 'tab-historico',
           };
           if (tabMap[sec]) {
             const tabBtn = document.querySelector(`.tab-btn[data-tab="${tabMap[sec]}"]`);
@@ -2605,6 +2977,7 @@
     LEGACY_SKILL_ROW_IDS.slice(0, SKILL_NAMES.length)
   );
   setupSkillRollModal();
+  setupRollHistory();
   setupMarkers();
   bindEvents();
   loadSheet();

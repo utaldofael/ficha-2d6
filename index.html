@@ -300,6 +300,7 @@
           <button type="button" class="tab-btn" data-tab="tab-habilidades">HABILIDADES</button>
           <button type="button" class="tab-btn" data-tab="tab-inventario">INVENTÁRIO</button>
           <button type="button" class="tab-btn" data-tab="tab-descricao">DESCRIÇÃO</button>
+          <button type="button" class="tab-btn" data-tab="tab-historico">HISTÓRICO</button>
         </nav>
 
         <!-- ABA 1: COMBATE -->
@@ -510,6 +511,26 @@
                 </div>
               </div>
             </div>
+
+            <!-- ABA 5: HISTÓRICO DE ROLAGENS (não aparece no PDF) -->
+            <div class="tab-pane no-print" id="tab-historico">
+              <div class="roll-history-header">
+                <div class="roll-history-title-wrap">
+                  <h3 class="roll-history-title">Histórico de Rolagens</h3>
+                  <span class="roll-history-count" id="roll-history-count">0 registros</span>
+                </div>
+                <button type="button" class="btn-secondary btn-danger-outline roll-history-clear-btn" id="btn-clear-roll-history" disabled>Limpar histórico</button>
+              </div>
+
+              <div class="roll-history-filters" id="roll-history-filters" role="group" aria-label="Filtrar histórico de rolagens">
+                <button type="button" class="history-filter-btn active" data-history-filter="all">Todas</button>
+                <button type="button" class="history-filter-btn" data-history-filter="pericia">Perícias</button>
+                <button type="button" class="history-filter-btn" data-history-filter="ataque">Ataques</button>
+                <button type="button" class="history-filter-btn" data-history-filter="dano">Danos</button>
+              </div>
+
+              <div class="roll-history-list" id="roll-history-list"></div>
+            </div>
       </section>
     </div>
   </main>
@@ -527,6 +548,7 @@
       <button type="button" class="mobile-nav-btn" data-mobile-section="combate">COMBATE</button>
       <button type="button" class="mobile-nav-btn" data-mobile-section="inventario">INVENTÁRIO</button>
       <button type="button" class="mobile-nav-btn" data-mobile-section="habilidades">HABILIDADES</button>
+      <button type="button" class="mobile-nav-btn" data-mobile-section="historico">HISTÓRICO</button>
     </div>
   </div>
   <button type="button" class="mobile-nav-fab no-print" id="mobile-nav-fab" aria-label="Menu de seções"
