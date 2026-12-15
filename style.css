@@ -791,6 +791,41 @@ textarea:focus {
   text-align: center !important;
 }
 
+.skill-roll-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.skill-roll-btn:hover,
+.skill-roll-btn:focus-visible {
+  background: var(--focus-bg);
+  border-color: var(--accent);
+  outline: none;
+}
+
+.skill-roll-icon {
+  flex-shrink: 0;
+  color: var(--muted);
+  transition: color 0.14s ease, transform 0.14s ease;
+}
+
+.skill-roll-btn:hover .skill-roll-icon,
+.skill-roll-btn:focus-visible .skill-roll-icon {
+  color: var(--accent);
+  transform: rotate(-12deg) scale(1.08);
+}
+
 .skill-name {
   display: block;
   font-size: 12px;
@@ -1916,6 +1951,246 @@ textarea:focus {
 .auth-back-link:hover {
   color: var(--ink);
   text-decoration: underline;
+}
+
+/* Modal de Rolagem de Perícias */
+.roll-modal-dialog {
+  max-width: 390px;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.roll-modal-dialog[data-roll-outcome="critical"] {
+  border-color: #16a34a;
+  box-shadow: 0 12px 34px rgba(22, 163, 74, 0.28);
+}
+
+.roll-modal-dialog[data-roll-outcome="disaster"] {
+  border-color: #dc2626;
+  box-shadow: 0 12px 34px rgba(220, 38, 38, 0.28);
+}
+
+.roll-modal-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.roll-modal-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+}
+
+.roll-special-banner[hidden] {
+  display: none;
+}
+
+.roll-special-banner {
+  margin-bottom: 12px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.roll-modal-dialog[data-roll-outcome="critical"] .roll-special-banner {
+  background: rgba(22, 163, 74, 0.15);
+  border: 1px solid #16a34a;
+  color: #22c55e;
+}
+
+.roll-modal-dialog[data-roll-outcome="disaster"] .roll-special-banner {
+  background: rgba(220, 38, 38, 0.15);
+  border: 1px solid #dc2626;
+  color: #f87171;
+}
+
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="critical"] .roll-special-banner {
+  color: #15803d;
+}
+
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"] .roll-special-banner {
+  color: #b91c1c;
+}
+
+.roll-dice-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 8px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.roll-die {
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  border: 2px solid var(--accent);
+  background: var(--panel-bg);
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+.roll-modal-dialog[data-roll-outcome="critical"] .roll-die {
+  border-color: #16a34a;
+  color: #22c55e;
+}
+
+.roll-modal-dialog[data-roll-outcome="disaster"] .roll-die {
+  border-color: #dc2626;
+  color: #f87171;
+}
+
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="critical"] .roll-die {
+  color: #15803d;
+}
+
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"] .roll-die {
+  color: #b91c1c;
+}
+
+.roll-dice-stage.is-rolling .roll-die {
+  animation: rollDiePop 0.24s ease-out;
+}
+
+@keyframes rollDiePop {
+  0% {
+    transform: scale(0.75) rotate(-10deg);
+    opacity: 0.4;
+  }
+  70% {
+    transform: scale(1.06) rotate(3deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.roll-dice-op {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.roll-dice-sum {
+  min-width: 42px;
+  height: 42px;
+  padding: 0 8px;
+  border-radius: 8px;
+  background: var(--focus-bg);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.roll-modal-dialog[data-roll-outcome="critical"] .roll-dice-sum {
+  background: rgba(22, 163, 74, 0.14);
+  border-color: #16a34a;
+  color: #22c55e;
+}
+
+.roll-modal-dialog[data-roll-outcome="disaster"] .roll-dice-sum {
+  background: rgba(220, 38, 38, 0.14);
+  border-color: #dc2626;
+  color: #f87171;
+}
+
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="critical"] .roll-dice-sum {
+  color: #15803d;
+}
+
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"] .roll-dice-sum {
+  color: #b91c1c;
+}
+
+.roll-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.roll-breakdown-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 10px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
+.roll-breakdown-label {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.roll-breakdown-value {
+  color: var(--ink);
+  font-weight: 800;
+}
+
+.roll-final-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 10px;
+  border-radius: 8px;
+  border: 1.5px solid var(--accent);
+  background: var(--focus-bg);
+  margin-bottom: 14px;
+}
+
+.roll-modal-dialog[data-roll-outcome="critical"] .roll-final-box {
+  border-color: #16a34a;
+  background: rgba(22, 163, 74, 0.14);
+}
+
+.roll-modal-dialog[data-roll-outcome="disaster"] .roll-final-box {
+  border-color: #dc2626;
+  background: rgba(220, 38, 38, 0.14);
+}
+
+.roll-final-label {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  color: var(--muted);
+}
+
+.roll-final-value {
+  font-size: 28px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.roll-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 /* Responsividade */

@@ -96,6 +96,44 @@
     return select;
   }
 
+  function createDieIconSvg() {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 20 20');
+    svg.setAttribute('width', '13');
+    svg.setAttribute('height', '13');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.classList.add('skill-roll-icon');
+
+    const rect = document.createElementNS(svgNS, 'rect');
+    rect.setAttribute('x', '2');
+    rect.setAttribute('y', '2');
+    rect.setAttribute('width', '16');
+    rect.setAttribute('height', '16');
+    rect.setAttribute('rx', '3.5');
+    rect.setAttribute('fill', 'none');
+    rect.setAttribute('stroke', 'currentColor');
+    rect.setAttribute('stroke-width', '1.7');
+    svg.appendChild(rect);
+
+    [
+      [6.5, 6.5],
+      [13.5, 6.5],
+      [10, 10],
+      [6.5, 13.5],
+      [13.5, 13.5],
+    ].forEach(([cx, cy]) => {
+      const dot = document.createElementNS(svgNS, 'circle');
+      dot.setAttribute('cx', String(cx));
+      dot.setAttribute('cy', String(cy));
+      dot.setAttribute('r', '1.35');
+      dot.setAttribute('fill', 'currentColor');
+      svg.appendChild(dot);
+    });
+
+    return svg;
+  }
+
   function buildSkillRows(tbodyId, skillNames, rowIds) {
     const tbody = document.getElementById(tbodyId);
     if (!tbody) return;
@@ -106,10 +144,18 @@
       tr.dataset.calcRow = rowId;
 
       const tdName = document.createElement('td');
+      const rollBtn = document.createElement('button');
+      rollBtn.type = 'button';
+      rollBtn.className = 'skill-roll-btn';
+      rollBtn.title = `Rolar 2d6 — ${name}`;
+      rollBtn.setAttribute('aria-label', `Rolar teste de ${name}`);
+      rollBtn.addEventListener('click', () => rollSkillCheck(rowId, name));
+
       const skillName = document.createElement('span');
       skillName.className = 'skill-name';
       skillName.textContent = name;
-      tdName.appendChild(skillName);
+      rollBtn.append(createDieIconSvg(), skillName);
+      tdName.appendChild(rollBtn);
 
       const tdAtb = document.createElement('td');
       const selAtb = createAtbSelect(rowId);
@@ -135,6 +181,121 @@
 
       tr.append(tdName, tdAtb, tdPts, tdVal);
       tbody.appendChild(tr);
+    });
+  }
+
+  // ---------- Rolagem Automática de Perícias (2d6 + Perícia + Atributo) ----------
+  const rollModalEl = document.getElementById('roll-result-modal');
+  const rollDialogEl = document.getElementById('roll-modal-dialog');
+  const rollTitleEl = document.getElementById('roll-modal-title');
+  const rollSpecialBannerEl = document.getElementById('roll-special-banner');
+  const rollDiceStageEl = document.getElementById('roll-dice-stage');
+  const rollDie1El = document.getElementById('roll-die-1');
+  const rollDie2El = document.getElementById('roll-die-2');
+  const rollDiceSumEl = document.getElementById('roll-dice-sum');
+  const rollBreakdownDiceEl = document.getElementById('roll-breakdown-dice');
+  const rollBreakdownSkillEl = document.getElementById('roll-breakdown-skill');
+  const rollBreakdownAttrLabelEl = document.getElementById('roll-breakdown-attr-label');
+  const rollBreakdownAttrEl = document.getElementById('roll-breakdown-attr');
+  const rollFinalValueEl = document.getElementById('roll-final-value');
+  let lastRolledSkill = null;
+
+  function rollD6() {
+    return Math.floor(Math.random() * 6) + 1;
+  }
+
+  function formatSignedMod(value) {
+    const num = Number(value) || 0;
+    if (num > 0) return `+${num}`;
+    return String(num);
+  }
+
+  function closeSkillRollModal() {
+    if (!rollModalEl) return;
+    rollModalEl.hidden = true;
+  }
+
+  function rollSkillCheck(rowId, skillName) {
+    if (!rollModalEl || !rollDialogEl) return;
+
+    const selAtb = document.getElementById(`${rowId}-atb`);
+    const inpPts = document.getElementById(`${rowId}-pts`);
+
+    const atbAbbr = (selAtb?.value || '').trim();
+    const skillPts = Number(inpPts?.value) || 0;
+    const attrVal = atbAbbr ? getAttrValue(atbAbbr) : 0;
+
+    const d1 = rollD6();
+    const d2 = rollD6();
+    const diceSum = d1 + d2;
+    const total = diceSum + skillPts + attrVal;
+
+    const isDisaster = d1 === 1 && d2 === 1;
+    const isCritical = d1 === 6 && d2 === 6;
+    const outcome = isCritical ? 'critical' : isDisaster ? 'disaster' : 'normal';
+
+    lastRolledSkill = { rowId, skillName };
+
+    rollDialogEl.dataset.rollOutcome = outcome;
+    if (rollTitleEl) rollTitleEl.textContent = skillName;
+
+    if (rollSpecialBannerEl) {
+      if (isCritical) {
+        rollSpecialBannerEl.textContent = 'Sucesso Crítico! (6 + 6)';
+        rollSpecialBannerEl.hidden = false;
+      } else if (isDisaster) {
+        rollSpecialBannerEl.textContent = 'Desastre! (1 + 1)';
+        rollSpecialBannerEl.hidden = false;
+      } else {
+        rollSpecialBannerEl.textContent = '';
+        rollSpecialBannerEl.hidden = true;
+      }
+    }
+
+    if (rollDie1El) rollDie1El.textContent = String(d1);
+    if (rollDie2El) rollDie2El.textContent = String(d2);
+    if (rollDiceSumEl) rollDiceSumEl.textContent = String(diceSum);
+    if (rollBreakdownDiceEl) rollBreakdownDiceEl.textContent = `${d1} + ${d2} = ${diceSum}`;
+    if (rollBreakdownSkillEl) rollBreakdownSkillEl.textContent = formatSignedMod(skillPts);
+    if (rollBreakdownAttrLabelEl) {
+      rollBreakdownAttrLabelEl.textContent = atbAbbr ? `Atributo (${atbAbbr})` : 'Atributo (Nenhum)';
+    }
+    if (rollBreakdownAttrEl) rollBreakdownAttrEl.textContent = formatSignedMod(attrVal);
+    if (rollFinalValueEl) rollFinalValueEl.textContent = String(total);
+
+    if (rollDiceStageEl) {
+      rollDiceStageEl.classList.remove('is-rolling');
+      void rollDiceStageEl.offsetWidth;
+      rollDiceStageEl.classList.add('is-rolling');
+    }
+
+    rollModalEl.hidden = false;
+  }
+
+  function setupSkillRollModal() {
+    if (!rollModalEl) return;
+    const btnClose = document.getElementById('btn-close-roll-modal');
+    const btnOk = document.getElementById('btn-roll-ok');
+    const btnAgain = document.getElementById('btn-roll-again');
+
+    if (btnClose) btnClose.addEventListener('click', closeSkillRollModal);
+    if (btnOk) btnOk.addEventListener('click', closeSkillRollModal);
+    if (btnAgain) {
+      btnAgain.addEventListener('click', () => {
+        if (lastRolledSkill) {
+          rollSkillCheck(lastRolledSkill.rowId, lastRolledSkill.skillName);
+        }
+      });
+    }
+
+    rollModalEl.addEventListener('click', (e) => {
+      if (e.target === rollModalEl) closeSkillRollModal();
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !rollModalEl.hidden) {
+        closeSkillRollModal();
+      }
     });
   }
 
@@ -2071,6 +2232,7 @@
     SKILL_NAMES,
     LEGACY_SKILL_ROW_IDS.slice(0, SKILL_NAMES.length)
   );
+  setupSkillRollModal();
   setupMarkers();
   bindEvents();
   loadSheet();

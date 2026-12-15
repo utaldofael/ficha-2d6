@@ -658,6 +658,54 @@
     </div>
   </div>
 
+  <!-- Modal de Resultado de Rolagem de Perícia -->
+  <div class="modal-backdrop no-print" id="roll-result-modal" hidden>
+    <div class="modal-dialog roll-modal-dialog" id="roll-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="roll-modal-title">
+      <div class="modal-header">
+        <div class="roll-modal-heading">
+          <span class="roll-modal-kicker">TESTE DE PERÍCIA</span>
+          <h3 id="roll-modal-title">Perícia</h3>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-roll-modal" aria-label="Fechar">&times;</button>
+      </div>
+
+      <div class="roll-special-banner" id="roll-special-banner" hidden></div>
+
+      <div class="roll-dice-stage" id="roll-dice-stage">
+        <div class="roll-die" id="roll-die-1" aria-label="Primeiro dado">1</div>
+        <span class="roll-dice-op">+</span>
+        <div class="roll-die" id="roll-die-2" aria-label="Segundo dado">1</div>
+        <span class="roll-dice-op">=</span>
+        <div class="roll-dice-sum" id="roll-dice-sum" aria-label="Soma dos dados">2</div>
+      </div>
+
+      <div class="roll-breakdown">
+        <div class="roll-breakdown-row">
+          <span class="roll-breakdown-label">2d6</span>
+          <strong class="roll-breakdown-value" id="roll-breakdown-dice">1 + 1 = 2</strong>
+        </div>
+        <div class="roll-breakdown-row">
+          <span class="roll-breakdown-label">Perícia</span>
+          <strong class="roll-breakdown-value" id="roll-breakdown-skill">0</strong>
+        </div>
+        <div class="roll-breakdown-row">
+          <span class="roll-breakdown-label" id="roll-breakdown-attr-label">Atributo</span>
+          <strong class="roll-breakdown-value" id="roll-breakdown-attr">0</strong>
+        </div>
+      </div>
+
+      <div class="roll-final-box" id="roll-final-box">
+        <span class="roll-final-label">RESULTADO FINAL</span>
+        <strong class="roll-final-value" id="roll-final-value">2</strong>
+      </div>
+
+      <div class="roll-modal-actions">
+        <button type="button" class="btn-secondary" id="btn-roll-again">Rolar novamente</button>
+        <button type="button" class="btn-primary" id="btn-roll-ok">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="script.js"></script>
