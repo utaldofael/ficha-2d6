@@ -1452,19 +1452,14 @@
     });
   }
 
-  // ---------- Combate Dinâmico (Formulário Completo + Cartões) ----------
+  // ---------- Combate Dinâmico (Formulário + Cartões) ----------
   const combatFormEl = document.getElementById('combat-form');
   const combatFormTitleEl = document.getElementById('combat-form-title');
   const combatFormNameEl = document.getElementById('combat-form-name');
   const combatFormDamageEl = document.getElementById('combat-form-damage');
-  const combatFormCritEl = document.getElementById('combat-form-crit');
-  const combatFormMultEl = document.getElementById('combat-form-mult');
-  const combatFormBonusEl = document.getElementById('combat-form-bonus');
   const combatFormDamageTypeEl = document.getElementById('combat-form-damage-type');
   const combatFormRangeEl = document.getElementById('combat-form-range');
   const combatFormSkillEl = document.getElementById('combat-form-skill');
-  const combatFormDamageAttrEl = document.getElementById('combat-form-damage-attr');
-  const combatExtraDamagesListEl = document.getElementById('combat-extra-damages-list');
   const combatImageInputEl = document.getElementById('combat-form-image');
   const combatImagePreviewBoxEl = document.getElementById('combat-image-preview-box');
   const combatImagePreviewEl = document.getElementById('combat-image-preview');
@@ -1534,102 +1529,26 @@
     });
   }
 
-  function addExtraDamageRow(data = { damage: '', type: 'Balístico' }) {
-    if (!combatExtraDamagesListEl) return;
-    const row = document.createElement('div');
-    row.className = 'extra-damage-row';
-
-    const dmgField = document.createElement('div');
-    dmgField.className = 'form-field';
-    const dmgLabel = document.createElement('label');
-    dmgLabel.textContent = 'Dano *';
-    const dmgInput = document.createElement('input');
-    dmgInput.type = 'text';
-    dmgInput.className = 'extra-damage-value';
-    dmgInput.placeholder = 'Ex.: 1d6';
-    dmgInput.required = true;
-    dmgInput.value = data.damage || '';
-    dmgField.append(dmgLabel, dmgInput);
-
-    const typeField = document.createElement('div');
-    typeField.className = 'form-field';
-    const typeLabel = document.createElement('label');
-    typeLabel.textContent = 'Tipo *';
-    const typeSelect = document.createElement('select');
-    typeSelect.className = 'extra-damage-type';
-    typeSelect.required = true;
-    EXTRA_DAMAGE_TYPES.forEach((optText) => {
-      const opt = document.createElement('option');
-      opt.value = optText;
-      opt.textContent = optText;
-      typeSelect.appendChild(opt);
-    });
-    typeSelect.value = EXTRA_DAMAGE_TYPES.includes(data.type) ? data.type : EXTRA_DAMAGE_TYPES[0];
-    typeField.append(typeLabel, typeSelect);
-
-    const btnRemove = document.createElement('button');
-    btnRemove.type = 'button';
-    btnRemove.className = 'btn-secondary btn-danger-outline btn-remove-extra';
-    btnRemove.textContent = 'Remover';
-    btnRemove.addEventListener('click', () => {
-      row.remove();
-    });
-
-    row.append(dmgField, typeField, btnRemove);
-    combatExtraDamagesListEl.appendChild(row);
-  }
-
-  function collectExtraDamages() {
-    if (!combatExtraDamagesListEl) return { valid: true, items: [] };
-    const rows = Array.from(combatExtraDamagesListEl.querySelectorAll('.extra-damage-row'));
-    const items = [];
-    for (const row of rows) {
-      const dmgInput = row.querySelector('.extra-damage-value');
-      const typeSelect = row.querySelector('.extra-damage-type');
-      const damage = (dmgInput?.value || '').trim();
-      const type = (typeSelect?.value || '').trim();
-      if (!damage) {
-        dmgInput?.focus();
-        return { valid: false, items: [] };
-      }
-      if (!EXTRA_DAMAGE_TYPES.includes(type)) {
-        typeSelect?.focus();
-        return { valid: false, items: [] };
-      }
-      items.push({ damage, type });
-    }
-    return { valid: true, items };
-  }
-
   function closeCombatForm() {
     if (!combatFormEl) return;
     editingCombatId = null;
     combatFormEl.reset();
-    if (combatExtraDamagesListEl) combatExtraDamagesListEl.innerHTML = '';
     setCombatFormImage('');
     combatFormEl.hidden = true;
   }
 
   function openCombatForm(record = null) {
     if (!combatFormEl) return;
-    if (combatExtraDamagesListEl) combatExtraDamagesListEl.innerHTML = '';
     if (record) {
       editingCombatId = record.id;
       combatFormTitleEl.textContent = 'Editar Ataque';
       combatFormNameEl.value = record.name || '';
       combatFormDamageEl.value = record.damage || '';
-      combatFormCritEl.value = record.crit || '';
-      combatFormMultEl.value = record.mult || '';
-      combatFormBonusEl.value = record.attackBonus || '';
       combatFormDamageTypeEl.value = record.damageType || '';
       combatFormRangeEl.value = record.range || '';
       combatFormSkillEl.value = record.skill || '';
-      combatFormDamageAttrEl.value = record.damageAttr || '';
       combatFormNotesEl.value = record.notes || '';
       setCombatFormImage(record.image || '');
-      if (Array.isArray(record.extraDamages)) {
-        record.extraDamages.forEach((ed) => addExtraDamageRow(ed));
-      }
     } else {
       editingCombatId = null;
       combatFormTitleEl.textContent = 'Novo Ataque';
@@ -1725,11 +1644,10 @@
         container.appendChild(box);
       };
 
+      addMeta(meta, 'Perícia', item.skill);
       addMeta(meta, 'Dano', item.damage);
-      addMeta(meta, 'Crítico', item.crit);
-      addMeta(meta, 'Multiplicador', item.mult);
-      if (item.attackBonus) addMeta(meta, 'Ataque Bônus', item.attackBonus);
-      if (item.damageType) addMeta(meta, 'Tipo de Dano', item.damageType);
+      addMeta(meta, 'Alcance', item.range);
+      addMeta(meta, 'Tipo de Dano', item.damageType);
 
       const rollActions = document.createElement('div');
       rollActions.className = 'combat-roll-actions no-print';
@@ -1750,15 +1668,7 @@
 
       card.append(header, rollActions, meta);
 
-      const hasExtraDetails = Boolean(
-        item.range ||
-        item.skill ||
-        item.damageAttr ||
-        item.notes ||
-        (Array.isArray(item.extraDamages) && item.extraDamages.length > 0) ||
-        item.atb ||
-        item.pts
-      );
+      const hasExtraDetails = Boolean(item.notes || item.atb || item.pts);
 
       if (hasExtraDetails) {
         const detailsEl = document.createElement('details');
@@ -1771,20 +1681,12 @@
         const detailsGrid = document.createElement('div');
         detailsGrid.className = 'card-meta-grid combat-details-grid';
 
-        if (item.range) addMeta(detailsGrid, 'Alcance', item.range);
-        if (item.skill) addMeta(detailsGrid, 'Perícia', item.skill);
-        if (item.damageAttr) addMeta(detailsGrid, 'Atributo Dano', item.damageAttr);
         if (item.atb || item.pts) {
-          addMeta(detailsGrid, 'ATB / Pts (Legado)', `${item.atb || '—'} / ${item.pts || '0'} (Valor ${legacyCalcVal !== '' ? legacyCalcVal : '—'})`);
-        }
-
-        if (Array.isArray(item.extraDamages) && item.extraDamages.length > 0) {
-          const extraText = item.extraDamages.map((ed) => `${ed.damage} (${ed.type})`).join(' + ');
-          addMeta(detailsGrid, 'Danos Extras', extraText, true);
+          addMeta(detailsGrid, 'ATB / Pts (Legado)', `${item.atb || '—'} / ${item.pts || '0'} (Valor ${legacyCalcVal !== '' ? legacyCalcVal : '—'})`, true);
         }
 
         if (item.notes) {
-          addMeta(detailsGrid, 'Anotações', item.notes, true);
+          addMeta(detailsGrid, 'Descrição', item.notes, true);
         }
 
         detailsEl.appendChild(detailsGrid);
@@ -1796,8 +1698,6 @@
   }
 
   function setupCombatDynamic() {
-    populateAtbSelect(combatFormDamageAttrEl);
-
     const skillsDatalist = document.getElementById('combat-skills-datalist');
     if (skillsDatalist) {
       skillsDatalist.innerHTML = '';
@@ -1810,16 +1710,12 @@
 
     const btnNew = document.getElementById('btn-new-combat');
     const btnCancel = document.getElementById('combat-form-cancel');
-    const btnAddExtra = document.getElementById('btn-add-extra-damage');
 
     if (btnNew) {
       btnNew.addEventListener('click', () => openCombatForm(null));
     }
     if (btnCancel) {
       btnCancel.addEventListener('click', () => closeCombatForm());
-    }
-    if (btnAddExtra) {
-      btnAddExtra.addEventListener('click', () => addExtraDamageRow());
     }
     if (btnCombatSelectImageEl && combatImageInputEl) {
       btnCombatSelectImageEl.addEventListener('click', () => combatImageInputEl.click());
@@ -1848,13 +1744,9 @@
         e.preventDefault();
         const name = combatFormNameEl.value.trim();
         const damage = combatFormDamageEl.value.trim();
-        const crit = combatFormCritEl.value.trim();
-        const mult = combatFormMultEl.value.trim();
-        const attackBonus = combatFormBonusEl.value.trim();
         const damageType = combatFormDamageTypeEl.value.trim();
         const range = combatFormRangeEl.value.trim();
         const skill = combatFormSkillEl.value.trim();
-        const damageAttr = combatFormDamageAttrEl.value;
         const notes = combatFormNotesEl.value.trim();
 
         if (!name) {
@@ -1865,29 +1757,13 @@
           combatFormDamageEl.focus();
           return;
         }
-        if (!crit) {
-          combatFormCritEl.focus();
-          return;
-        }
-        if (!mult) {
-          combatFormMultEl.focus();
-          return;
-        }
-
-        const extraResult = collectExtraDamages();
-        if (!extraResult.valid) return;
 
         const payload = {
           name,
           damage,
-          crit,
-          mult,
-          attackBonus,
           damageType,
           range,
           skill,
-          damageAttr,
-          extraDamages: extraResult.items,
           image: combatFormImageData,
           notes,
         };
@@ -3033,30 +2909,23 @@
           metaGrid.appendChild(cell);
         };
 
+        addCombatField('Perícia', item.skill);
         addCombatField('Dano', item.damage);
-        addCombatField('Crítico', item.crit);
-        addCombatField('Multiplicador', item.mult);
-        if (item.attackBonus) addCombatField('Ataque Bônus', item.attackBonus);
-        if (item.damageType) addCombatField('Tipo de Dano', item.damageType);
-        if (item.range) addCombatField('Alcance', item.range);
-        if (item.skill) addCombatField('Perícia', item.skill);
-        if (item.damageAttr) addCombatField('Atributo Dano', item.damageAttr);
+        addCombatField('Alcance', item.range);
+        addCombatField('Tipo de Dano', item.damageType);
         if (item.atb || item.pts) {
           addCombatField(
             'ATB / Pts (Legado)',
-            `${item.atb || '—'} / ${item.pts || '0'}`
+            `${item.atb || '—'} / ${item.pts || '0'}`,
+            true
           );
-        }
-        if (Array.isArray(item.extraDamages) && item.extraDamages.length > 0) {
-          const extraText = item.extraDamages.map((ed) => `${ed.damage} (${ed.type})`).join(' + ');
-          addCombatField('Danos Extras', extraText, true);
         }
         card.appendChild(metaGrid);
 
         if (item.notes) {
           const notesWrap = createPdfEl('div', 'pdf-combat-notes');
           notesWrap.append(
-            createPdfEl('span', 'pdf-meta-label', 'Anotações'),
+            createPdfEl('span', 'pdf-meta-label', 'Descrição'),
             createPdfEl('p', 'pdf-pre-text', item.notes)
           );
           card.appendChild(notesWrap);

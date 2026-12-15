@@ -1111,7 +1111,7 @@ textarea:focus {
 }
 
 .combat-form-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .inventory-form-grid {
@@ -1428,7 +1428,7 @@ textarea:focus {
 }
 
 .combat-meta-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .inventory-meta-grid {

@@ -332,47 +332,22 @@
                 <input type="text" id="combat-form-name" placeholder="Ex.: Pistola 9mm, Espada Longa" required>
               </div>
               <div class="form-field">
+                <label for="combat-form-skill">Perícia</label>
+                <input type="text" id="combat-form-skill" list="combat-skills-datalist" placeholder="Ex.: Armas de Fogo">
+                <datalist id="combat-skills-datalist"></datalist>
+              </div>
+              <div class="form-field">
                 <label for="combat-form-damage">Dano *</label>
                 <input type="text" id="combat-form-damage" placeholder="Ex.: 2d6+1" required>
-              </div>
-              <div class="form-field">
-                <label for="combat-form-crit">Crítico *</label>
-                <input type="text" id="combat-form-crit" placeholder="Ex.: 12" required>
-              </div>
-              <div class="form-field">
-                <label for="combat-form-mult">Multiplicador *</label>
-                <input type="text" id="combat-form-mult" placeholder="Ex.: x2" required>
-              </div>
-              <div class="form-field">
-                <label for="combat-form-bonus">Ataque Bônus</label>
-                <input type="text" id="combat-form-bonus" placeholder="Ex.: +2">
-              </div>
-              <div class="form-field">
-                <label for="combat-form-damage-type">Tipo de Dano</label>
-                <input type="text" id="combat-form-damage-type" placeholder="Ex.: Cortante, Balístico, Energia">
               </div>
               <div class="form-field">
                 <label for="combat-form-range">Alcance</label>
                 <input type="text" id="combat-form-range" placeholder="Ex.: Corpo a corpo, 15m">
               </div>
               <div class="form-field">
-                <label for="combat-form-skill">Perícia</label>
-                <input type="text" id="combat-form-skill" list="combat-skills-datalist" placeholder="Ex.: Armas de Fogo">
-                <datalist id="combat-skills-datalist"></datalist>
+                <label for="combat-form-damage-type">Tipo de Dano</label>
+                <input type="text" id="combat-form-damage-type" placeholder="Ex.: Cortante, Balístico, Energia">
               </div>
-              <div class="form-field">
-                <label for="combat-form-damage-attr">Atributo Dano</label>
-                <select id="combat-form-damage-attr" class="atb-select"></select>
-              </div>
-            </div>
-
-            <!-- Dano extra -->
-            <div class="form-subsection">
-              <div class="form-subsection-header">
-                <span class="form-subsection-title">Dano extra</span>
-              </div>
-              <div class="extra-damages-list" id="combat-extra-damages-list"></div>
-              <button type="button" class="btn-secondary btn-add-extra" id="btn-add-extra-damage">+ Adicionar dano</button>
             </div>
 
             <!-- Imagem do ataque -->
@@ -393,11 +368,11 @@
               </div>
             </div>
 
-            <!-- Anotações -->
+            <!-- Descrição -->
             <div class="form-subsection">
               <div class="form-field form-field-full">
-                <label for="combat-form-notes">Anotações</label>
-                <textarea id="combat-form-notes" rows="3" placeholder="Cargas, tiros, efeitos especiais, observações..."></textarea>
+                <label for="combat-form-notes">Descrição</label>
+                <textarea id="combat-form-notes" rows="3" placeholder="Descrição do ataque, efeitos especiais, observações..."></textarea>
               </div>
             </div>
 
