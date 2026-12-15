@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR" data-theme="black-electric-blue" data-mode="dark">
 
 <head>
   <meta charset="UTF-8">
@@ -35,6 +35,7 @@
         <div class="tools-menu-panel" id="tools-menu-panel" role="menu" hidden>
           <div class="tools-menu-group">
             <span class="tools-menu-group-title">Gerenciamento</span>
+            <button type="button" id="btn-appearance" class="tools-menu-item menu-icon-appearance" role="menuitem" title="Escolher tema visual e modo claro ou escuro">Aparência / Temas</button>
             <button type="button" id="btn-sheets" class="tools-menu-item menu-icon-sheets" role="menuitem" hidden title="Gerenciar suas fichas salvas na nuvem">Minhas Fichas</button>
             <button type="button" id="btn-auth" class="tools-menu-item menu-icon-account menu-item-accent" role="menuitem" title="Entrar ou gerenciar conta">Entrar</button>
           </div>
@@ -89,7 +90,7 @@
 
       <!-- Configurações da ficha (recolhível) -->
       <details class="sheet-config-details no-print">
-        <summary class="sheet-config-summary">Configurações da ficha (Estilo e PEs)</summary>
+        <summary class="sheet-config-summary">Configurações da ficha (Estilo, PEs e Aparência)</summary>
         <div class="sheet-config-body">
           <label class="campaign-mode-label" title="Define o cálculo automático de PVs Totais e Limite de Morte">
             <span>Estilo</span>
@@ -106,6 +107,10 @@
               <option value="30">Alto Poder (POD + 30)</option>
             </select>
           </label>
+          <div class="campaign-mode-label sheet-config-appearance">
+            <span>Aparência</span>
+            <button type="button" class="btn-secondary sheet-config-appearance-btn" id="btn-config-appearance">Personalizar Temas</button>
+          </div>
         </div>
       </details>
     </section>
@@ -692,6 +697,31 @@
         <button type="button" class="btn-secondary" id="btn-roll-again">Rolar novamente</button>
         <button type="button" class="btn-primary" id="btn-roll-ok">Fechar</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal de Aparência e Temas -->
+  <div class="modal-backdrop no-print" id="appearance-modal" hidden>
+    <div class="modal-dialog modal-dialog-wide appearance-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="appearance-modal-title">
+      <div class="modal-header">
+        <div class="roll-modal-heading">
+          <span class="roll-modal-kicker">PERSONALIZAÇÃO VISUAL</span>
+          <h3 id="appearance-modal-title">Aparência e Temas</h3>
+        </div>
+        <button type="button" class="modal-close" id="btn-close-appearance-modal" aria-label="Fechar">&times;</button>
+      </div>
+
+      <div class="appearance-mode-bar">
+        <span class="appearance-section-label">Modo de exibição</span>
+        <div class="appearance-mode-toggle" role="group" aria-label="Modo claro ou escuro">
+          <button type="button" class="appearance-mode-btn active" data-appearance-mode="dark">Modo Escuro</button>
+          <button type="button" class="appearance-mode-btn" data-appearance-mode="light">Modo Claro</button>
+        </div>
+      </div>
+
+      <p class="modal-feedback" id="appearance-feedback" hidden></p>
+
+      <div class="appearance-themes-grid" id="appearance-themes-grid"></div>
     </div>
   </div>
 

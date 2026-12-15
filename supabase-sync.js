@@ -979,6 +979,72 @@
     }
   }
 
+  // ---------- Preferência de Aparência por Conta (Supabase Auth user_metadata) ----------
+  let appearanceSyncSeq = 0;
+
+  function applyAccountAppearanceFromUser(user) {
+    if (!user || typeof bridge.applyAppearance !== 'function' || typeof bridge.getAppearance !== 'function') {
+      return;
+    }
+    const meta = (user && user.user_metadata) || {};
+    const validThemes = Array.isArray(supaConfig.VALID_THEME_IDS)
+      ? supaConfig.VALID_THEME_IDS
+      : ['black-electric-blue'];
+    const hasRemoteTheme = typeof meta.ui_theme === 'string' && validThemes.includes(meta.ui_theme);
+    const hasRemoteMode = meta.ui_mode === 'dark' || meta.ui_mode === 'light';
+    const current = bridge.getAppearance();
+
+    if (hasRemoteTheme || hasRemoteMode) {
+      bridge.applyAppearance(
+        hasRemoteTheme ? meta.ui_theme : current.theme,
+        hasRemoteMode ? meta.ui_mode : current.mode,
+        { persistLocal: true, notifyCloud: false }
+      );
+    } else if (navigator.onLine) {
+      // Primeira vez nesta conta: registra a aparência atual no perfil da conta
+      sb.auth.updateUser({
+        data: { ui_theme: current.theme, ui_mode: current.mode },
+      }).catch(() => {
+        // Ignora erro silencioso de seed inicial
+      });
+    }
+  }
+
+  async function syncAppearanceToAccount({ theme, mode }) {
+    if (typeof bridge.setAppearanceFeedback !== 'function') return;
+    if (!currentUser || isDeletingAccount) {
+      bridge.setAppearanceFeedback('Preferência salva neste dispositivo.', 'info');
+      return;
+    }
+    if (!navigator.onLine) {
+      bridge.setAppearanceFeedback('Salvo localmente. Conecte-se para sincronizar na conta.', 'info');
+      return;
+    }
+
+    const reqSeq = ++appearanceSyncSeq;
+    const targetUserId = currentUser.id;
+    bridge.setAppearanceFeedback('Salvando preferência na conta...', 'info');
+
+    try {
+      const { data, error } = await sb.auth.updateUser({
+        data: { ui_theme: theme, ui_mode: mode },
+      });
+      if (error) throw error;
+      if (reqSeq !== appearanceSyncSeq || !currentUser || currentUser.id !== targetUserId) return;
+      if (data && data.user) {
+        currentUser = data.user;
+      }
+      bridge.setAppearanceFeedback('Preferência salva na sua conta.', 'success');
+    } catch (err) {
+      console.warn('Falha ao salvar preferência de aparência na conta:', err);
+      if (reqSeq !== appearanceSyncSeq) return;
+      bridge.setAppearanceFeedback(
+        'Tema aplicado localmente, mas não foi possível salvar na conta agora.',
+        'error'
+      );
+    }
+  }
+
   // ---------- Ciclo de Autenticação ----------
   async function handleSignedIn(user) {
     if (!user) return;
@@ -988,6 +1054,7 @@
     currentDisplayName = resolveDisplayName(user);
     // Isola o cache de sessão da nuvem imediatamente para não misturar com a ficha local de visitante
     bridge.setStorageKey(CLOUD_SESSION_CACHE_KEY);
+    applyAccountAppearanceFromUser(user);
     updateAuthUI();
 
     try {
@@ -1664,6 +1731,10 @@
   bridge.setCloudSaveListener(() => {
     scheduleCloudSave();
   });
+
+  if (typeof bridge.setAppearanceSyncListener === 'function') {
+    bridge.setAppearanceSyncListener(syncAppearanceToAccount);
+  }
 
   // Flush ao ocultar aba / reconectar internet
   document.addEventListener('visibilitychange', () => {

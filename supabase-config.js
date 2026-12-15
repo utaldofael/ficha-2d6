@@ -2,6 +2,14 @@
   const SUPABASE_URL = 'https://jatcvjbuuwjceemhfmfg.supabase.co';
   const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wsGhYk3WPRtbAho9LhaggQ_h9f4tCk4';
   const THEME_KEY = 'ficha_2d6_theme';
+  const THEME_ID_KEY = 'ficha_2d6_theme_id';
+  const VALID_THEME_IDS = [
+    'black-electric-blue',
+    'blood-red-obsidian',
+    'cosmic-psychedelic',
+    'liquid-blood',
+    'acid-trip',
+  ];
   const PERSIST_PREF_KEY = 'ficha_2d6_persist_session';
 
   function getPersistPreference() {
@@ -74,10 +82,14 @@
 
   function applySavedTheme() {
     try {
-      const saved = localStorage.getItem(THEME_KEY) || 'dark';
-      document.documentElement.setAttribute('data-theme', saved === 'light' ? 'light' : 'dark');
+      const savedMode = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark';
+      const rawTheme = localStorage.getItem(THEME_ID_KEY) || 'black-electric-blue';
+      const savedTheme = VALID_THEME_IDS.includes(rawTheme) ? rawTheme : 'black-electric-blue';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+      document.documentElement.setAttribute('data-mode', savedMode);
     } catch {
-      document.documentElement.setAttribute('data-theme', 'dark');
+      document.documentElement.setAttribute('data-theme', 'black-electric-blue');
+      document.documentElement.setAttribute('data-mode', 'dark');
     }
   }
 
@@ -85,6 +97,8 @@
     SUPABASE_URL,
     SUPABASE_PUBLISHABLE_KEY,
     THEME_KEY,
+    THEME_ID_KEY,
+    VALID_THEME_IDS,
     createClient,
     getPersistPreference,
     setPersistPreference,

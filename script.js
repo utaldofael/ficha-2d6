@@ -1,6 +1,7 @@
 (() => {
   const STORAGE_KEY = 'ficha_2d6_v1';
   const THEME_KEY = 'ficha_2d6_theme';
+  const THEME_ID_KEY = 'ficha_2d6_theme_id';
   const SOUND_KEY = 'ficha_2d6_sound';
   const ATB_OPTIONS = ['', 'FOR', 'DES', 'CON', 'INT', 'SAB', 'CAR', 'POD'];
   const EXTRA_DAMAGE_TYPES = ['Balístico', 'Cortante', 'Perfurante'];
@@ -3230,28 +3231,268 @@
     });
   }
 
-  // ---------- Tema Escuro ----------
-  const btnTheme = document.getElementById('btn-theme');
+  // ---------- Sistema de Aparência e Temas Personalizáveis ----------
+  const THEMES_CATALOG = [
+    {
+      id: 'black-electric-blue',
+      name: 'Black & Electric Blue',
+      description: 'Identidade moderna e tecnológica em grafite profundo com azul elétrico.',
+      preview: {
+        dark: { bg: '#08090B', surface: '#171B22', accent: '#3985F7', secondary: '#5B9BFF', text: '#F1F4F8' },
+        light: { bg: '#F3F5F9', surface: '#FFFFFF', accent: '#2563EB', secondary: '#3985F7', text: '#111827' },
+      },
+    },
+    {
+      id: 'blood-red-obsidian',
+      name: 'Blood Red & Obsidian',
+      description: 'Visual sombrio, elegante e intenso com obsidiana e vermelho carmesim.',
+      preview: {
+        dark: { bg: '#080809', surface: '#171719', accent: '#C6283D', secondary: '#8F1728', text: '#F0EDEF' },
+        light: { bg: '#F7F4F5', surface: '#FFFFFF', accent: '#A61B2E', secondary: '#C6283D', text: '#1A1214' },
+      },
+    },
+    {
+      id: 'cosmic-psychedelic',
+      name: 'Cosmic Psychedelic',
+      description: 'Atmosfera cósmica e mística com gradientes sutis de roxo, magenta e rubi.',
+      preview: {
+        dark: { bg: 'linear-gradient(135deg, #090609, #1D0F24)', surface: '#1B1420', accent: '#D12B85', secondary: '#7928A6', text: '#F5EDF3' },
+        light: { bg: 'linear-gradient(135deg, #F8F4FA, #EFE2F6)', surface: '#FFFFFF', accent: '#A6207E', secondary: '#7928A6', text: '#1E1324' },
+      },
+    },
+    {
+      id: 'liquid-blood',
+      name: 'Liquid Blood',
+      description: 'Estética orgânica e visceral com nuances líquidas de vinho e vermelho vivo.',
+      preview: {
+        dark: { bg: 'radial-gradient(circle at 20% 20%, #3A0D1C, #090608 75%)', surface: '#1D1116', accent: '#B51236', secondary: '#E1264B', text: '#F5EDF0' },
+        light: { bg: 'radial-gradient(circle at 20% 20%, #F7D7E0, #FAF4F6 75%)', surface: '#FFFFFF', accent: '#A81031', secondary: '#C81A40', text: '#1F1116' },
+      },
+    },
+    {
+      id: 'acid-trip',
+      name: 'Acid Trip',
+      description: 'Paleta psicodélica vibrante combinando magenta, roxo elétrico e ciano.',
+      preview: {
+        dark: { bg: 'linear-gradient(135deg, #160A24, #2B1033 55%, #0F262A)', surface: '#211629', accent: '#ED35A6', secondary: '#36D6CF', text: '#F8F0FA' },
+        light: { bg: 'linear-gradient(135deg, #F3E5FD, #FCE4F3 55%, #E0F7F5)', surface: '#FFFFFF', accent: '#C91F8A', secondary: '#0D9488', text: '#1C1224' },
+      },
+    },
+  ];
+  const VALID_THEME_IDS = THEMES_CATALOG.map((t) => t.id);
 
-  function applyTheme(theme) {
-    const isDark = theme === 'dark';
-    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  const btnTheme = document.getElementById('btn-theme');
+  const appearanceModalEl = document.getElementById('appearance-modal');
+  const appearanceThemesGridEl = document.getElementById('appearance-themes-grid');
+  const appearanceFeedbackEl = document.getElementById('appearance-feedback');
+  let currentThemeId = 'black-electric-blue';
+  let currentThemeMode = 'dark';
+  let appearanceSyncListener = null;
+
+  function normalizeThemeId(raw) {
+    return VALID_THEME_IDS.includes(raw) ? raw : 'black-electric-blue';
+  }
+
+  function normalizeThemeMode(raw) {
+    return raw === 'light' ? 'light' : 'dark';
+  }
+
+  function setAppearanceFeedback(message, type = 'info') {
+    if (!appearanceFeedbackEl) return;
+    if (!message) {
+      appearanceFeedbackEl.hidden = true;
+      appearanceFeedbackEl.textContent = '';
+      appearanceFeedbackEl.className = 'modal-feedback';
+      return;
+    }
+    appearanceFeedbackEl.textContent = message;
+    appearanceFeedbackEl.className = `modal-feedback feedback-${type}`;
+    appearanceFeedbackEl.hidden = false;
+  }
+
+  function renderAppearanceThemes() {
+    if (!appearanceThemesGridEl) return;
+    appearanceThemesGridEl.innerHTML = '';
+
+    THEMES_CATALOG.forEach((theme) => {
+      const isActive = theme.id === currentThemeId;
+      const palette = theme.preview[currentThemeMode] || theme.preview.dark;
+
+      const card = document.createElement('article');
+      card.className = `theme-card${isActive ? ' is-active' : ''}`;
+      card.dataset.themeOption = theme.id;
+
+      const preview = document.createElement('div');
+      preview.className = 'theme-preview';
+      preview.style.background = palette.bg;
+
+      const topBar = document.createElement('div');
+      topBar.className = 'theme-preview-top';
+      const bar = document.createElement('span');
+      bar.className = 'theme-preview-bar';
+      bar.style.background = palette.accent;
+      const dots = document.createElement('span');
+      dots.className = 'theme-preview-dots';
+      const dot1 = document.createElement('span');
+      dot1.className = 'theme-preview-dot';
+      dot1.style.background = palette.accent;
+      const dot2 = document.createElement('span');
+      dot2.className = 'theme-preview-dot';
+      dot2.style.background = palette.secondary;
+      dots.append(dot1, dot2);
+      topBar.append(bar, dots);
+
+      const surface = document.createElement('div');
+      surface.className = 'theme-preview-surface';
+      surface.style.background = palette.surface;
+      const line = document.createElement('span');
+      line.className = 'theme-preview-line';
+      line.style.background = palette.text;
+      const pill = document.createElement('span');
+      pill.className = 'theme-preview-pill';
+      pill.style.background = palette.accent;
+      surface.append(line, pill);
+
+      preview.append(topBar, surface);
+
+      const head = document.createElement('div');
+      head.className = 'theme-card-head';
+      const title = document.createElement('h4');
+      title.className = 'theme-card-name';
+      title.textContent = theme.name;
+      head.appendChild(title);
+
+      if (isActive) {
+        const badge = document.createElement('span');
+        badge.className = 'theme-active-badge';
+        badge.textContent = 'Ativo';
+        head.appendChild(badge);
+      }
+
+      const desc = document.createElement('p');
+      desc.className = 'theme-card-desc';
+      desc.textContent = theme.description;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = isActive ? 'btn-secondary theme-card-btn' : 'btn-primary theme-card-btn';
+      btn.textContent = isActive ? 'Tema selecionado' : 'Aplicar tema';
+      btn.disabled = isActive;
+
+      const selectTheme = () => {
+        if (theme.id === currentThemeId) return;
+        applyAppearance(theme.id, currentThemeMode, { persistLocal: true, notifyCloud: true });
+      };
+
+      card.addEventListener('click', (e) => {
+        if (e.target === btn) return;
+        selectTheme();
+      });
+      btn.addEventListener('click', selectTheme);
+
+      card.append(preview, head, desc, btn);
+      appearanceThemesGridEl.appendChild(card);
+    });
+  }
+
+  function updateAppearanceModeButtons() {
+    if (!appearanceModalEl) return;
+    appearanceModalEl.querySelectorAll('[data-appearance-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.appearanceMode === currentThemeMode);
+    });
+  }
+
+  function applyAppearance(themeId, mode, options = {}) {
+    const { persistLocal = true, notifyCloud = false } = options;
+    currentThemeId = normalizeThemeId(themeId);
+    currentThemeMode = normalizeThemeMode(mode);
+
+    document.documentElement.setAttribute('data-theme', currentThemeId);
+    document.documentElement.setAttribute('data-mode', currentThemeMode);
+
     if (btnTheme) {
-      btnTheme.textContent = isDark ? 'Tema Claro' : 'Tema Escuro';
+      btnTheme.textContent = currentThemeMode === 'dark' ? 'Tema Claro' : 'Tema Escuro';
+    }
+
+    if (persistLocal) {
+      try {
+        localStorage.setItem(THEME_ID_KEY, currentThemeId);
+        localStorage.setItem(THEME_KEY, currentThemeMode);
+      } catch {
+        // Ignora erro de storage local
+      }
+    }
+
+    updateAppearanceModeButtons();
+    renderAppearanceThemes();
+
+    if (notifyCloud) {
+      if (typeof appearanceSyncListener === 'function') {
+        appearanceSyncListener({ theme: currentThemeId, mode: currentThemeMode });
+      } else {
+        setAppearanceFeedback('Preferência salva neste dispositivo.', 'info');
+      }
     }
   }
 
   function initTheme() {
-    const savedTheme = localStorage.getItem(THEME_KEY) || 'dark';
-    applyTheme(savedTheme);
+    let savedMode = 'dark';
+    let savedTheme = 'black-electric-blue';
+    try {
+      savedMode = normalizeThemeMode(localStorage.getItem(THEME_KEY) || 'dark');
+      savedTheme = normalizeThemeId(localStorage.getItem(THEME_ID_KEY) || 'black-electric-blue');
+    } catch {
+      // Usa padrão
+    }
+    applyAppearance(savedTheme, savedMode, { persistLocal: false, notifyCloud: false });
+  }
+
+  function openAppearanceModal() {
+    if (!appearanceModalEl) return;
+    setAppearanceFeedback('');
+    updateAppearanceModeButtons();
+    renderAppearanceThemes();
+    appearanceModalEl.hidden = false;
+  }
+
+  function closeAppearanceModal() {
+    if (!appearanceModalEl) return;
+    appearanceModalEl.hidden = true;
+  }
+
+  function setupAppearanceModal() {
+    const btnMenuAppearance = document.getElementById('btn-appearance');
+    const btnConfigAppearance = document.getElementById('btn-config-appearance');
+    const btnCloseAppearance = document.getElementById('btn-close-appearance-modal');
+
+    if (btnMenuAppearance) btnMenuAppearance.addEventListener('click', openAppearanceModal);
+    if (btnConfigAppearance) btnConfigAppearance.addEventListener('click', openAppearanceModal);
+    if (btnCloseAppearance) btnCloseAppearance.addEventListener('click', closeAppearanceModal);
+
+    if (appearanceModalEl) {
+      appearanceModalEl.addEventListener('click', (e) => {
+        if (e.target === appearanceModalEl) closeAppearanceModal();
+      });
+      appearanceModalEl.querySelectorAll('[data-appearance-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextMode = btn.dataset.appearanceMode;
+          if (nextMode === currentThemeMode) return;
+          applyAppearance(currentThemeId, nextMode, { persistLocal: true, notifyCloud: true });
+        });
+      });
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && appearanceModalEl && !appearanceModalEl.hidden) {
+        closeAppearanceModal();
+      }
+    });
   }
 
   if (btnTheme) {
     btnTheme.addEventListener('click', () => {
-      const current = document.documentElement.getAttribute('data-theme');
-      const next = current === 'dark' ? 'light' : 'dark';
-      localStorage.setItem(THEME_KEY, next);
-      applyTheme(next);
+      const nextMode = currentThemeMode === 'dark' ? 'light' : 'dark';
+      applyAppearance(currentThemeId, nextMode, { persistLocal: true, notifyCloud: true });
     });
   }
 
@@ -3340,6 +3581,12 @@
     setCloudSaveListener: (fn) => {
       cloudSaveListener = typeof fn === 'function' ? fn : null;
     },
+    getAppearance: () => ({ theme: currentThemeId, mode: currentThemeMode }),
+    applyAppearance,
+    setAppearanceFeedback,
+    setAppearanceSyncListener: (fn) => {
+      appearanceSyncListener = typeof fn === 'function' ? fn : null;
+    },
   };
 
   // ---------- Menu de ferramentas do cabeçalho ----------
@@ -3383,6 +3630,7 @@
   // ---------- Inicialização ----------
   initTheme();
   initSoundPreference();
+  setupAppearanceModal();
   setupToolsMenu();
   setupTabsAndSteps();
   setupCombatDynamic();
