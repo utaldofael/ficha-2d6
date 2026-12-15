@@ -1964,9 +1964,15 @@ textarea:focus {
   box-shadow: 0 12px 34px rgba(22, 163, 74, 0.28);
 }
 
-.roll-modal-dialog[data-roll-outcome="disaster"] {
+.roll-modal-dialog[data-roll-outcome="disaster"],
+.roll-modal-dialog[data-roll-outcome="error"] {
   border-color: #dc2626;
   box-shadow: 0 12px 34px rgba(220, 38, 38, 0.28);
+}
+
+.roll-modal-dialog[data-roll-outcome="damage"] {
+  border-color: var(--pe-bar);
+  box-shadow: 0 12px 34px rgba(217, 119, 6, 0.22);
 }
 
 .roll-modal-heading {
@@ -2003,25 +2009,39 @@ textarea:focus {
   color: #22c55e;
 }
 
-.roll-modal-dialog[data-roll-outcome="disaster"] .roll-special-banner {
+.roll-modal-dialog[data-roll-outcome="disaster"] .roll-special-banner,
+.roll-modal-dialog[data-roll-outcome="error"] .roll-special-banner {
   background: rgba(220, 38, 38, 0.15);
   border: 1px solid #dc2626;
   color: #f87171;
+}
+
+.roll-modal-dialog[data-roll-outcome="error"] .roll-special-banner {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 [data-theme="light"] .roll-modal-dialog[data-roll-outcome="critical"] .roll-special-banner {
   color: #15803d;
 }
 
-[data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"] .roll-special-banner {
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"] .roll-special-banner,
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="error"] .roll-special-banner {
   color: #b91c1c;
+}
+
+.roll-dice-stage[hidden] {
+  display: none;
 }
 
 .roll-dice-stage {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px 10px;
   margin-bottom: 14px;
   padding: 12px 8px;
   background: var(--panel-alt);
@@ -2042,6 +2062,17 @@ textarea:focus {
   align-items: center;
   justify-content: center;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+
+.roll-die-compact {
+  width: 38px;
+  height: 38px;
+  font-size: 17px;
+  border-radius: 8px;
+}
+
+.roll-modal-dialog[data-roll-outcome="damage"] .roll-die {
+  border-color: var(--pe-bar);
 }
 
 .roll-modal-dialog[data-roll-outcome="critical"] .roll-die {
@@ -2122,6 +2153,22 @@ textarea:focus {
   color: #b91c1c;
 }
 
+.roll-modal-dialog[data-roll-outcome="damage"] .roll-dice-sum {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: var(--pe-bar);
+  color: #f59e0b;
+}
+
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="damage"] .roll-dice-sum {
+  color: #b45309;
+}
+
+.roll-breakdown[hidden],
+.roll-final-box[hidden],
+.roll-modal-actions button[hidden] {
+  display: none;
+}
+
 .roll-breakdown {
   display: flex;
   flex-direction: column;
@@ -2144,11 +2191,14 @@ textarea:focus {
 .roll-breakdown-label {
   color: var(--muted);
   font-weight: 600;
+  flex-shrink: 0;
 }
 
 .roll-breakdown-value {
   color: var(--ink);
   font-weight: 800;
+  text-align: right;
+  word-break: break-word;
 }
 
 .roll-final-box {
@@ -2173,6 +2223,11 @@ textarea:focus {
   background: rgba(220, 38, 38, 0.14);
 }
 
+.roll-modal-dialog[data-roll-outcome="damage"] .roll-final-box {
+  border-color: var(--pe-bar);
+  background: rgba(217, 119, 6, 0.14);
+}
+
 .roll-final-label {
   font-size: 10px;
   font-weight: 800;
@@ -2191,6 +2246,63 @@ textarea:focus {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* Botões de rolagem nos cartões de Combate */
+.combat-roll-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.combat-roll-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--panel-bg);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.combat-roll-btn .skill-roll-icon {
+  color: currentColor;
+}
+
+.combat-roll-attack {
+  border-color: var(--accent);
+  background: var(--focus-bg);
+  color: var(--accent);
+}
+
+.combat-roll-attack:hover,
+.combat-roll-attack:focus-visible {
+  background: var(--accent);
+  color: #ffffff;
+  outline: none;
+}
+
+.combat-roll-damage {
+  border-color: var(--pe-bar);
+  background: rgba(217, 119, 6, 0.12);
+  color: #f59e0b;
+}
+
+[data-theme="light"] .combat-roll-damage {
+  color: #b45309;
+}
+
+.combat-roll-damage:hover,
+.combat-roll-damage:focus-visible {
+  background: var(--pe-bar);
+  color: #ffffff;
+  outline: none;
 }
 
 /* Responsividade */

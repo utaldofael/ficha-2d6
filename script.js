@@ -184,24 +184,26 @@
     });
   }
 
-  // ---------- Rolagem Automática de Perícias (2d6 + Perícia + Atributo) ----------
+  // ---------- Sistema de Rolagem (Perícias, Ataque e Dano) ----------
   const rollModalEl = document.getElementById('roll-result-modal');
   const rollDialogEl = document.getElementById('roll-modal-dialog');
+  const rollKickerEl = document.getElementById('roll-modal-kicker');
   const rollTitleEl = document.getElementById('roll-modal-title');
   const rollSpecialBannerEl = document.getElementById('roll-special-banner');
   const rollDiceStageEl = document.getElementById('roll-dice-stage');
-  const rollDie1El = document.getElementById('roll-die-1');
-  const rollDie2El = document.getElementById('roll-die-2');
-  const rollDiceSumEl = document.getElementById('roll-dice-sum');
-  const rollBreakdownDiceEl = document.getElementById('roll-breakdown-dice');
-  const rollBreakdownSkillEl = document.getElementById('roll-breakdown-skill');
-  const rollBreakdownAttrLabelEl = document.getElementById('roll-breakdown-attr-label');
-  const rollBreakdownAttrEl = document.getElementById('roll-breakdown-attr');
+  const rollBreakdownEl = document.getElementById('roll-breakdown');
+  const rollFinalBoxEl = document.getElementById('roll-final-box');
+  const rollFinalLabelEl = document.getElementById('roll-final-label');
   const rollFinalValueEl = document.getElementById('roll-final-value');
-  let lastRolledSkill = null;
+  const btnRollAgainEl = document.getElementById('btn-roll-again');
+  let lastRollAction = null;
+
+  function rollDie(sides = 6) {
+    return Math.floor(Math.random() * sides) + 1;
+  }
 
   function rollD6() {
-    return Math.floor(Math.random() * 6) + 1;
+    return rollDie(6);
   }
 
   function formatSignedMod(value) {
@@ -210,14 +212,146 @@
     return String(num);
   }
 
+  function normalizeLookupText(str) {
+    return String(str ?? '')
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  }
+
+  function findSkillRowByName(skillName) {
+    const target = normalizeLookupText(skillName);
+    if (!target) return null;
+    const idx = SKILL_NAMES.findIndex((name) => normalizeLookupText(name) === target);
+    if (idx === -1) return null;
+    return {
+      rowId: LEGACY_SKILL_ROW_IDS[idx],
+      skillName: SKILL_NAMES[idx],
+    };
+  }
+
   function closeSkillRollModal() {
     if (!rollModalEl) return;
     rollModalEl.hidden = true;
   }
 
-  function rollSkillCheck(rowId, skillName) {
+  function renderDiceStage(diceEntries, diceSumText = '') {
+    if (!rollDiceStageEl) return;
+    rollDiceStageEl.innerHTML = '';
+
+    if (!Array.isArray(diceEntries) || diceEntries.length === 0) {
+      rollDiceStageEl.hidden = true;
+      return;
+    }
+
+    rollDiceStageEl.hidden = false;
+    diceEntries.forEach((entry, idx) => {
+      if (idx > 0) {
+        const op = document.createElement('span');
+        op.className = 'roll-dice-op';
+        op.textContent = entry.op || '+';
+        rollDiceStageEl.appendChild(op);
+      } else if (entry.op === '-') {
+        const op = document.createElement('span');
+        op.className = 'roll-dice-op';
+        op.textContent = '-';
+        rollDiceStageEl.appendChild(op);
+      }
+
+      const die = document.createElement('div');
+      die.className = `roll-die${diceEntries.length > 4 ? ' roll-die-compact' : ''}`;
+      die.textContent = String(entry.value);
+      if (entry.title) die.title = entry.title;
+      rollDiceStageEl.appendChild(die);
+    });
+
+    if (diceSumText !== '') {
+      const eq = document.createElement('span');
+      eq.className = 'roll-dice-op';
+      eq.textContent = '=';
+      const sumBox = document.createElement('div');
+      sumBox.className = 'roll-dice-sum';
+      sumBox.textContent = String(diceSumText);
+      rollDiceStageEl.append(eq, sumBox);
+    }
+
+    rollDiceStageEl.classList.remove('is-rolling');
+    void rollDiceStageEl.offsetWidth;
+    rollDiceStageEl.classList.add('is-rolling');
+  }
+
+  function openRollModal({
+    kicker,
+    title,
+    outcome = 'normal',
+    bannerText = '',
+    diceEntries = [],
+    diceSumText = '',
+    breakdownRows = [],
+    finalLabel = 'RESULTADO FINAL',
+    finalValue = '',
+    showFinal = true,
+    allowRollAgain = true,
+    onRollAgain = null,
+  }) {
     if (!rollModalEl || !rollDialogEl) return;
 
+    lastRollAction = allowRollAgain && typeof onRollAgain === 'function' ? onRollAgain : null;
+    rollDialogEl.dataset.rollOutcome = outcome;
+
+    if (rollKickerEl) rollKickerEl.textContent = kicker || 'ROLAGEM';
+    if (rollTitleEl) rollTitleEl.textContent = title || '';
+
+    if (rollSpecialBannerEl) {
+      if (bannerText) {
+        rollSpecialBannerEl.textContent = bannerText;
+        rollSpecialBannerEl.hidden = false;
+      } else {
+        rollSpecialBannerEl.textContent = '';
+        rollSpecialBannerEl.hidden = true;
+      }
+    }
+
+    renderDiceStage(diceEntries, diceSumText);
+
+    if (rollBreakdownEl) {
+      rollBreakdownEl.innerHTML = '';
+      if (Array.isArray(breakdownRows) && breakdownRows.length > 0) {
+        rollBreakdownEl.hidden = false;
+        breakdownRows.forEach(({ label, value }) => {
+          const row = document.createElement('div');
+          row.className = 'roll-breakdown-row';
+          const lbl = document.createElement('span');
+          lbl.className = 'roll-breakdown-label';
+          lbl.textContent = label;
+          const val = document.createElement('strong');
+          val.className = 'roll-breakdown-value';
+          val.textContent = String(value);
+          row.append(lbl, val);
+          rollBreakdownEl.appendChild(row);
+        });
+      } else {
+        rollBreakdownEl.hidden = true;
+      }
+    }
+
+    if (rollFinalBoxEl) {
+      rollFinalBoxEl.hidden = !showFinal;
+      if (showFinal) {
+        if (rollFinalLabelEl) rollFinalLabelEl.textContent = finalLabel;
+        if (rollFinalValueEl) rollFinalValueEl.textContent = String(finalValue);
+      }
+    }
+
+    if (btnRollAgainEl) {
+      btnRollAgainEl.hidden = !lastRollAction;
+    }
+
+    rollModalEl.hidden = false;
+  }
+
+  function rollSkillCheck(rowId, skillName) {
     const selAtb = document.getElementById(`${rowId}-atb`);
     const inpPts = document.getElementById(`${rowId}-pts`);
 
@@ -234,56 +368,277 @@
     const isCritical = d1 === 6 && d2 === 6;
     const outcome = isCritical ? 'critical' : isDisaster ? 'disaster' : 'normal';
 
-    lastRolledSkill = { rowId, skillName };
+    openRollModal({
+      kicker: 'TESTE DE PERÍCIA',
+      title: skillName,
+      outcome,
+      bannerText: isCritical
+        ? 'Sucesso Crítico! (6 + 6)'
+        : isDisaster
+          ? 'Desastre! (1 + 1)'
+          : '',
+      diceEntries: [
+        { value: d1, title: '1º dado (d6)' },
+        { value: d2, title: '2º dado (d6)' },
+      ],
+      diceSumText: String(diceSum),
+      breakdownRows: [
+        { label: '2d6', value: `${d1} + ${d2} = ${diceSum}` },
+        { label: 'Perícia', value: formatSignedMod(skillPts) },
+        {
+          label: atbAbbr ? `Atributo (${atbAbbr})` : 'Atributo (Nenhum)',
+          value: formatSignedMod(attrVal),
+        },
+      ],
+      finalLabel: 'RESULTADO FINAL',
+      finalValue: String(total),
+      onRollAgain: () => rollSkillCheck(rowId, skillName),
+    });
+  }
 
-    rollDialogEl.dataset.rollOutcome = outcome;
-    if (rollTitleEl) rollTitleEl.textContent = skillName;
+  function rollCombatAttack(combatId) {
+    const item = combatItems.find((c) => c.id === combatId);
+    if (!item) return;
 
-    if (rollSpecialBannerEl) {
-      if (isCritical) {
-        rollSpecialBannerEl.textContent = 'Sucesso Crítico! (6 + 6)';
-        rollSpecialBannerEl.hidden = false;
-      } else if (isDisaster) {
-        rollSpecialBannerEl.textContent = 'Desastre! (1 + 1)';
-        rollSpecialBannerEl.hidden = false;
-      } else {
-        rollSpecialBannerEl.textContent = '';
-        rollSpecialBannerEl.hidden = true;
+    const linkedSkill = findSkillRowByName(item.skill);
+    let resolvedSkillName = 'Nenhuma';
+    let atbAbbr = '';
+    let skillPts = 0;
+
+    if (linkedSkill) {
+      resolvedSkillName = linkedSkill.skillName;
+      const selAtb = document.getElementById(`${linkedSkill.rowId}-atb`);
+      const inpPts = document.getElementById(`${linkedSkill.rowId}-pts`);
+      atbAbbr = (selAtb?.value || '').trim();
+      skillPts = Number(inpPts?.value) || 0;
+    } else if (!item.skill && (item.atb || item.pts)) {
+      resolvedSkillName = 'Ataque (Legado)';
+      atbAbbr = (item.atb || '').trim();
+      skillPts = Number(item.pts) || 0;
+    } else if (item.skill) {
+      resolvedSkillName = `${item.skill} (não vinculada)`;
+    }
+
+    const attrVal = atbAbbr ? getAttrValue(atbAbbr) : 0;
+    const d1 = rollD6();
+    const d2 = rollD6();
+    const diceSum = d1 + d2;
+    const total = diceSum + skillPts + attrVal;
+
+    const isDisaster = d1 === 1 && d2 === 1;
+    const isCritical = d1 === 6 && d2 === 6;
+    const outcome = isCritical ? 'critical' : isDisaster ? 'disaster' : 'normal';
+
+    openRollModal({
+      kicker: 'ROLAGEM DE ATAQUE',
+      title: item.name || 'Ataque sem nome',
+      outcome,
+      bannerText: isCritical
+        ? 'Sucesso Crítico! (6 + 6)'
+        : isDisaster
+          ? 'Desastre! (1 + 1)'
+          : '',
+      diceEntries: [
+        { value: d1, title: '1º dado (d6)' },
+        { value: d2, title: '2º dado (d6)' },
+      ],
+      diceSumText: String(diceSum),
+      breakdownRows: [
+        { label: 'Perícia', value: resolvedSkillName },
+        { label: '2d6', value: `${d1} + ${d2} = ${diceSum}` },
+        { label: 'Pontos da Perícia', value: formatSignedMod(skillPts) },
+        {
+          label: atbAbbr ? `Atributo (${atbAbbr})` : 'Atributo (Nenhum)',
+          value: formatSignedMod(attrVal),
+        },
+      ],
+      finalLabel: 'RESULTADO FINAL',
+      finalValue: String(total),
+      onRollAgain: () => rollCombatAttack(combatId),
+    });
+  }
+
+  function parseDamageFormula(rawFormula) {
+    const formula = String(rawFormula ?? '').trim();
+    if (!formula) {
+      return {
+        ok: false,
+        error: 'Nenhuma fórmula de dano cadastrada para este ataque.',
+      };
+    }
+
+    if (!/^[0-9dD+\-\s]+$/.test(formula)) {
+      return {
+        ok: false,
+        error: `Fórmula de dano inválida: "${formula}". Use formatos como 2d6+3, 1d8 ou 5.`,
+      };
+    }
+
+    const termRegex = /\s*([+-]?)\s*(\d*[dD]\d+|\d+)\s*/y;
+    const terms = [];
+    let pos = 0;
+
+    while (pos < formula.length) {
+      termRegex.lastIndex = pos;
+      const match = termRegex.exec(formula);
+      if (!match) {
+        return {
+          ok: false,
+          error: `Fórmula de dano inválida: "${formula}". Use formatos como 2d6+3, 1d8 ou 5.`,
+        };
       }
+
+      const signStr = match[1];
+      const body = match[2];
+      if (pos > 0 && !signStr) {
+        return {
+          ok: false,
+          error: `Fórmula de dano inválida: "${formula}". Use formatos como 2d6+3, 1d8 ou 5.`,
+        };
+      }
+
+      const sign = signStr === '-' ? -1 : 1;
+      const diceMatch = body.match(/^(\d*)[dD](\d+)$/);
+      if (diceMatch) {
+        const count = diceMatch[1] === '' ? 1 : Number(diceMatch[1]);
+        const sides = Number(diceMatch[2]);
+        if (!Number.isInteger(count) || count < 1 || count > 100) {
+          return {
+            ok: false,
+            error: `Quantidade de dados inválida em "${body}". Informe entre 1 e 100 dados.`,
+          };
+        }
+        if (!Number.isInteger(sides) || sides < 2 || sides > 1000) {
+          return {
+            ok: false,
+            error: `Tipo de dado inválido em "${body}". Informe entre d2 e d1000.`,
+          };
+        }
+        terms.push({
+          kind: 'dice',
+          sign,
+          count,
+          sides,
+          label: `${count}d${sides}`,
+        });
+      } else {
+        const value = Number(body);
+        if (!Number.isFinite(value)) {
+          return {
+            ok: false,
+            error: `Modificador inválido em "${formula}".`,
+          };
+        }
+        terms.push({ kind: 'mod', sign, value });
+      }
+
+      pos = termRegex.lastIndex;
     }
 
-    if (rollDie1El) rollDie1El.textContent = String(d1);
-    if (rollDie2El) rollDie2El.textContent = String(d2);
-    if (rollDiceSumEl) rollDiceSumEl.textContent = String(diceSum);
-    if (rollBreakdownDiceEl) rollBreakdownDiceEl.textContent = `${d1} + ${d2} = ${diceSum}`;
-    if (rollBreakdownSkillEl) rollBreakdownSkillEl.textContent = formatSignedMod(skillPts);
-    if (rollBreakdownAttrLabelEl) {
-      rollBreakdownAttrLabelEl.textContent = atbAbbr ? `Atributo (${atbAbbr})` : 'Atributo (Nenhum)';
-    }
-    if (rollBreakdownAttrEl) rollBreakdownAttrEl.textContent = formatSignedMod(attrVal);
-    if (rollFinalValueEl) rollFinalValueEl.textContent = String(total);
-
-    if (rollDiceStageEl) {
-      rollDiceStageEl.classList.remove('is-rolling');
-      void rollDiceStageEl.offsetWidth;
-      rollDiceStageEl.classList.add('is-rolling');
+    if (terms.length === 0) {
+      return {
+        ok: false,
+        error: `Fórmula de dano inválida: "${formula}".`,
+      };
     }
 
-    rollModalEl.hidden = false;
+    return { ok: true, formula, terms };
+  }
+
+  function rollCombatDamage(combatId) {
+    const item = combatItems.find((c) => c.id === combatId);
+    if (!item) return;
+
+    const attackTitle = item.name || 'Ataque sem nome';
+    const parsed = parseDamageFormula(item.damage);
+
+    if (!parsed.ok) {
+      openRollModal({
+        kicker: 'ROLAGEM DE DANO',
+        title: attackTitle,
+        outcome: 'error',
+        bannerText: parsed.error,
+        diceEntries: [],
+        breakdownRows: item.damage
+          ? [{ label: 'Fórmula cadastrada', value: item.damage }]
+          : [],
+        showFinal: false,
+        allowRollAgain: false,
+      });
+      return;
+    }
+
+    const diceEntries = [];
+    const diceGroupTexts = [];
+    let diceSubtotal = 0;
+    let modTotal = 0;
+    let hasMods = false;
+
+    parsed.terms.forEach((term) => {
+      if (term.kind === 'dice') {
+        const rolls = [];
+        for (let i = 0; i < term.count; i += 1) {
+          const r = rollDie(term.sides);
+          rolls.push(r);
+          diceEntries.push({
+            value: r,
+            op: term.sign < 0 ? '-' : '+',
+            title: `d${term.sides}`,
+          });
+        }
+        const groupSum = rolls.reduce((acc, v) => acc + v, 0);
+        diceSubtotal += term.sign * groupSum;
+        const prefix = term.sign < 0 ? '-' : diceGroupTexts.length > 0 ? '+ ' : '';
+        diceGroupTexts.push(`${prefix}${term.label} (${rolls.join(' + ')})`);
+      } else {
+        hasMods = true;
+        modTotal += term.sign * term.value;
+      }
+    });
+
+    const total = diceSubtotal + modTotal;
+    const breakdownRows = [{ label: 'Fórmula', value: parsed.formula }];
+
+    if (diceEntries.length > 0) {
+      breakdownRows.push({
+        label: 'Dados',
+        value: `${diceGroupTexts.join(' ')} = ${diceSubtotal}`,
+      });
+    }
+    if (hasMods || diceEntries.length === 0) {
+      breakdownRows.push({
+        label: diceEntries.length > 0 ? 'Modificadores' : 'Dano Fixo',
+        value: diceEntries.length > 0 ? formatSignedMod(modTotal) : String(modTotal),
+      });
+    }
+    if (item.damageType) {
+      breakdownRows.push({ label: 'Tipo de Dano', value: item.damageType });
+    }
+
+    openRollModal({
+      kicker: 'ROLAGEM DE DANO',
+      title: attackTitle,
+      outcome: 'damage',
+      diceEntries,
+      diceSumText: diceEntries.length > 1 ? String(diceSubtotal) : '',
+      breakdownRows,
+      finalLabel: 'DANO TOTAL',
+      finalValue: String(total),
+      onRollAgain: () => rollCombatDamage(combatId),
+    });
   }
 
   function setupSkillRollModal() {
     if (!rollModalEl) return;
     const btnClose = document.getElementById('btn-close-roll-modal');
     const btnOk = document.getElementById('btn-roll-ok');
-    const btnAgain = document.getElementById('btn-roll-again');
 
     if (btnClose) btnClose.addEventListener('click', closeSkillRollModal);
     if (btnOk) btnOk.addEventListener('click', closeSkillRollModal);
-    if (btnAgain) {
-      btnAgain.addEventListener('click', () => {
-        if (lastRolledSkill) {
-          rollSkillCheck(lastRolledSkill.rowId, lastRolledSkill.skillName);
+    if (btnRollAgainEl) {
+      btnRollAgainEl.addEventListener('click', () => {
+        if (typeof lastRollAction === 'function') {
+          lastRollAction();
         }
       });
     }
@@ -578,7 +933,24 @@
       if (item.attackBonus) addMeta(meta, 'Ataque Bônus', item.attackBonus);
       if (item.damageType) addMeta(meta, 'Tipo de Dano', item.damageType);
 
-      card.append(header, meta);
+      const rollActions = document.createElement('div');
+      rollActions.className = 'combat-roll-actions no-print';
+
+      const btnRollAttack = document.createElement('button');
+      btnRollAttack.type = 'button';
+      btnRollAttack.className = 'combat-roll-btn combat-roll-attack';
+      btnRollAttack.append(createDieIconSvg(), document.createTextNode('Rolar Ataque'));
+      btnRollAttack.addEventListener('click', () => rollCombatAttack(item.id));
+
+      const btnRollDamage = document.createElement('button');
+      btnRollDamage.type = 'button';
+      btnRollDamage.className = 'combat-roll-btn combat-roll-damage';
+      btnRollDamage.append(createDieIconSvg(), document.createTextNode('Rolar Dano'));
+      btnRollDamage.addEventListener('click', () => rollCombatDamage(item.id));
+
+      rollActions.append(btnRollAttack, btnRollDamage);
+
+      card.append(header, rollActions, meta);
 
       const hasExtraDetails = Boolean(
         item.range ||
