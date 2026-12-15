@@ -1961,14 +1961,22 @@ textarea:focus {
 }
 
 .roll-modal-dialog[data-roll-outcome="critical"] {
-  border-color: #16a34a;
-  box-shadow: 0 12px 34px rgba(22, 163, 74, 0.28);
+  border-color: #eab308;
+  box-shadow: 0 12px 38px rgba(234, 179, 8, 0.34), 0 0 18px rgba(250, 204, 21, 0.24);
 }
 
 .roll-modal-dialog[data-roll-outcome="disaster"],
 .roll-modal-dialog[data-roll-outcome="error"] {
   border-color: #dc2626;
-  box-shadow: 0 12px 34px rgba(220, 38, 38, 0.28);
+  box-shadow: 0 12px 36px rgba(220, 38, 38, 0.32);
+}
+
+.roll-modal-dialog[data-roll-outcome="disaster"][data-roll-state="done"] {
+  animation: rollDisasterImpact 0.38s ease-out;
+}
+
+.roll-modal-dialog[data-roll-outcome="critical"][data-roll-state="done"] {
+  animation: rollCritCelebrate 0.45s ease-out;
 }
 
 .roll-modal-dialog[data-roll-outcome="damage"] {
@@ -2004,15 +2012,26 @@ textarea:focus {
   text-transform: uppercase;
 }
 
+.roll-modal-dialog[data-roll-state="rolling"] .roll-special-banner {
+  background: var(--panel-alt);
+  border: 1px dashed var(--border);
+  color: var(--muted);
+  text-transform: none;
+  letter-spacing: 0.2px;
+  font-weight: 700;
+  animation: rollStatusPulse 1.1s ease-in-out infinite;
+}
+
 .roll-modal-dialog[data-roll-outcome="critical"] .roll-special-banner {
-  background: rgba(22, 163, 74, 0.15);
-  border: 1px solid #16a34a;
-  color: #22c55e;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.22), rgba(250, 204, 21, 0.12));
+  border: 1px solid #eab308;
+  color: #facc15;
+  box-shadow: 0 0 14px rgba(234, 179, 8, 0.25);
 }
 
 .roll-modal-dialog[data-roll-outcome="disaster"] .roll-special-banner,
 .roll-modal-dialog[data-roll-outcome="error"] .roll-special-banner {
-  background: rgba(220, 38, 38, 0.15);
+  background: rgba(220, 38, 38, 0.16);
   border: 1px solid #dc2626;
   color: #f87171;
 }
@@ -2025,7 +2044,8 @@ textarea:focus {
 }
 
 [data-theme="light"] .roll-modal-dialog[data-roll-outcome="critical"] .roll-special-banner {
-  color: #15803d;
+  background: linear-gradient(135deg, rgba(234, 179, 8, 0.2), rgba(254, 240, 138, 0.45));
+  color: #a16207;
 }
 
 [data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"] .roll-special-banner,
@@ -2033,84 +2053,299 @@ textarea:focus {
   color: #b91c1c;
 }
 
-.roll-dice-stage[hidden] {
-  display: none;
+.roll-dice-stage[hidden],
+.roll-sum-reveal[hidden] {
+  display: none !important;
 }
 
 .roll-dice-stage {
+  --die-size: 54px;
+  --die-half: 27px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 10px;
+  gap: 14px 14px;
   margin-bottom: 14px;
-  padding: 12px 8px;
-  background: var(--panel-alt);
+  padding: 20px 12px 24px;
+  background: radial-gradient(circle at 50% 42%, var(--focus-bg), var(--panel-alt) 72%);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 10px;
+  min-height: 98px;
 }
 
-.roll-die {
-  width: 48px;
-  height: 48px;
-  border-radius: 10px;
-  border: 2px solid var(--accent);
-  background: var(--panel-bg);
-  color: var(--ink);
-  font-size: 22px;
-  font-weight: 900;
+.roll-dice-stage[data-dice-size="medium"] {
+  --die-size: 44px;
+  --die-half: 22px;
+  gap: 12px 10px;
+  padding: 16px 10px 20px;
+}
+
+.roll-dice-stage[data-dice-size="compact"] {
+  --die-size: 36px;
+  --die-half: 18px;
+  gap: 10px 8px;
+  padding: 14px 8px 18px;
+}
+
+.die-scene {
+  width: var(--die-size);
+  height: var(--die-size);
+  perspective: 320px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.die-scene.is-tossing {
+  animation: dieTossArc 1.95s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: var(--die-delay, 0ms);
+}
+
+.die-cube {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.die-face {
+  position: absolute;
+  inset: 0;
+  border-radius: calc(var(--die-size) * 0.18);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  background: linear-gradient(145deg, #2d2d39 0%, #1c1c25 100%);
+  border: 1.5px solid rgba(139, 92, 246, 0.6);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.16),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.45);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+[data-theme="light"] .die-face {
+  background: linear-gradient(145deg, #ffffff 0%, #e9edf5 100%);
+  border: 1.5px solid rgba(124, 58, 237, 0.48);
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 6px rgba(15, 23, 42, 0.12);
+}
+
+.die-face-1 { transform: rotateY(0deg) translateZ(var(--die-half)); }
+.die-face-2 { transform: rotateY(90deg) translateZ(var(--die-half)); }
+.die-face-3 { transform: rotateX(90deg) translateZ(var(--die-half)); }
+.die-face-4 { transform: rotateX(-90deg) translateZ(var(--die-half)); }
+.die-face-5 { transform: rotateY(-90deg) translateZ(var(--die-half)); }
+.die-face-6 { transform: rotateY(180deg) translateZ(var(--die-half)); }
+
+.die-face-pips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  padding: calc(var(--die-size) * 0.15);
+  gap: calc(var(--die-size) * 0.05);
+  place-items: center;
+}
+
+.die-pip {
+  width: calc(var(--die-size) * 0.175);
+  height: calc(var(--die-size) * 0.175);
+  border-radius: 50%;
+  background: #f8fafc;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35), 0 0 4px rgba(139, 92, 246, 0.35);
+}
+
+[data-theme="light"] .die-pip {
+  background: #27272a;
+  box-shadow: inset 0 1px 1.5px rgba(0, 0, 0, 0.35);
+}
+
+.die-pip-empty {
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.die-face-numbered {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+  gap: 1px;
+  padding: 2px;
 }
 
-.roll-die-compact {
-  width: 38px;
-  height: 38px;
-  font-size: 17px;
-  border-radius: 8px;
+.die-face-type {
+  font-size: calc(var(--die-size) * 0.17);
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  color: var(--muted);
+  line-height: 1;
 }
 
-.roll-modal-dialog[data-roll-outcome="damage"] .roll-die {
-  border-color: var(--pe-bar);
+.die-face-val {
+  font-size: calc(var(--die-size) * 0.42);
+  font-weight: 900;
+  color: var(--ink);
+  line-height: 1;
 }
 
-.roll-modal-dialog[data-roll-outcome="critical"] .roll-die {
-  border-color: #16a34a;
-  color: #22c55e;
+.die-shadow {
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: -11px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  filter: blur(3px);
+  pointer-events: none;
 }
 
-.roll-modal-dialog[data-roll-outcome="disaster"] .roll-die {
+[data-theme="light"] .die-shadow {
+  background: rgba(15, 23, 42, 0.22);
+}
+
+.die-scene.is-tossing .die-shadow {
+  animation: dieShadowPulse 1.95s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+  animation-delay: var(--die-delay, 0ms);
+}
+
+/* Destaques nos dados 3D por resultado final */
+.roll-modal-dialog[data-roll-outcome="damage"] .die-face {
+  border-color: rgba(217, 119, 6, 0.72);
+}
+
+.roll-modal-dialog[data-roll-outcome="critical"][data-roll-state="done"] .die-face {
+  border-color: #eab308;
+  box-shadow:
+    inset 0 1px 3px rgba(254, 240, 138, 0.45),
+    0 0 14px rgba(234, 179, 8, 0.4);
+}
+
+.roll-modal-dialog[data-roll-outcome="critical"][data-roll-state="done"] .die-pip {
+  background: #facc15;
+  box-shadow: 0 0 6px rgba(250, 204, 21, 0.75);
+}
+
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="critical"][data-roll-state="done"] .die-pip {
+  background: #ca8a04;
+}
+
+.roll-modal-dialog[data-roll-outcome="disaster"][data-roll-state="done"] .die-face {
   border-color: #dc2626;
-  color: #f87171;
+  box-shadow:
+    inset 0 1px 3px rgba(254, 202, 202, 0.25),
+    0 0 14px rgba(220, 38, 38, 0.42);
 }
 
-[data-theme="light"] .roll-modal-dialog[data-roll-outcome="critical"] .roll-die {
-  color: #15803d;
+.roll-modal-dialog[data-roll-outcome="disaster"][data-roll-state="done"] .die-pip {
+  background: #f87171;
+  box-shadow: 0 0 6px rgba(239, 68, 68, 0.7);
 }
 
-[data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"] .roll-die {
-  color: #b91c1c;
+[data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"][data-roll-state="done"] .die-pip {
+  background: #dc2626;
 }
 
-.roll-dice-stage.is-rolling .roll-die {
-  animation: rollDiePop 0.24s ease-out;
-}
-
-@keyframes rollDiePop {
+@keyframes dieTossArc {
   0% {
-    transform: scale(0.75) rotate(-10deg);
-    opacity: 0.4;
+    transform: translateY(-16px) scale(0.86);
   }
-  70% {
-    transform: scale(1.06) rotate(3deg);
-    opacity: 1;
+  28% {
+    transform: translateY(-22px) scale(1.06);
+  }
+  58% {
+    transform: translateY(3px) scale(0.97);
+  }
+  76% {
+    transform: translateY(-6px) scale(1.02);
+  }
+  90% {
+    transform: translateY(1px) scale(0.99);
   }
   100% {
-    transform: scale(1) rotate(0deg);
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dieShadowPulse {
+  0% {
+    transform: scale(0.65);
+    opacity: 0.4;
+  }
+  28% {
+    transform: scale(0.55);
+    opacity: 0.3;
+  }
+  58% {
+    transform: scale(1.05);
+    opacity: 0.85;
+  }
+  76% {
+    transform: scale(0.82);
+    opacity: 0.6;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+}
+
+@keyframes rollStatusPulse {
+  0%, 100% {
+    opacity: 0.65;
+  }
+  50% {
     opacity: 1;
   }
+}
+
+@keyframes rollCritCelebrate {
+  0% {
+    transform: scale(0.985);
+  }
+  45% {
+    transform: scale(1.02);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes rollDisasterImpact {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+@keyframes rollRevealFade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.roll-modal-dialog[data-roll-state="done"] .roll-breakdown,
+.roll-modal-dialog[data-roll-state="done"] .roll-final-box,
+.roll-modal-dialog[data-roll-state="done"] .roll-sum-reveal {
+  animation: rollRevealFade 0.25s ease-out;
 }
 
 .roll-dice-op {
@@ -2135,9 +2370,9 @@ textarea:focus {
 }
 
 .roll-modal-dialog[data-roll-outcome="critical"] .roll-dice-sum {
-  background: rgba(22, 163, 74, 0.14);
-  border-color: #16a34a;
-  color: #22c55e;
+  background: rgba(234, 179, 8, 0.16);
+  border-color: #eab308;
+  color: #facc15;
 }
 
 .roll-modal-dialog[data-roll-outcome="disaster"] .roll-dice-sum {
@@ -2147,7 +2382,7 @@ textarea:focus {
 }
 
 [data-theme="light"] .roll-modal-dialog[data-roll-outcome="critical"] .roll-dice-sum {
-  color: #15803d;
+  color: #a16207;
 }
 
 [data-theme="light"] .roll-modal-dialog[data-roll-outcome="disaster"] .roll-dice-sum {
@@ -2215,8 +2450,9 @@ textarea:focus {
 }
 
 .roll-modal-dialog[data-roll-outcome="critical"] .roll-final-box {
-  border-color: #16a34a;
-  background: rgba(22, 163, 74, 0.14);
+  border-color: #eab308;
+  background: rgba(234, 179, 8, 0.16);
+  box-shadow: 0 0 16px rgba(234, 179, 8, 0.22);
 }
 
 .roll-modal-dialog[data-roll-outcome="disaster"] .roll-final-box {
@@ -2247,6 +2483,28 @@ textarea:focus {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.roll-modal-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .die-scene.is-tossing,
+  .die-scene.is-tossing .die-shadow,
+  .roll-modal-dialog[data-roll-state="rolling"] .roll-special-banner,
+  .roll-modal-dialog[data-roll-outcome="critical"][data-roll-state="done"],
+  .roll-modal-dialog[data-roll-outcome="disaster"][data-roll-state="done"],
+  .roll-modal-dialog[data-roll-state="done"] .roll-breakdown,
+  .roll-modal-dialog[data-roll-state="done"] .roll-final-box,
+  .roll-modal-dialog[data-roll-state="done"] .roll-sum-reveal {
+    animation: none !important;
+  }
+
+  .die-cube {
+    transition: none !important;
+  }
 }
 
 /* Botões de rolagem nos cartões de Combate */
@@ -2746,6 +3004,23 @@ textarea:focus {
   .sheet[data-mobile-view="descricao"] .col-right,
   .sheet[data-mobile-view="historico"] .col-right {
     display: block;
+  }
+
+  .roll-dice-stage {
+    --die-size: 46px;
+    --die-half: 23px;
+    gap: 12px 10px;
+    padding: 18px 8px 22px;
+  }
+
+  .roll-dice-stage[data-dice-size="medium"] {
+    --die-size: 38px;
+    --die-half: 19px;
+  }
+
+  .roll-dice-stage[data-dice-size="compact"] {
+    --die-size: 32px;
+    --die-half: 16px;
   }
 }
 

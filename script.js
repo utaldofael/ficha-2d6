@@ -201,7 +201,27 @@
   const rollFinalLabelEl = document.getElementById('roll-final-label');
   const rollFinalValueEl = document.getElementById('roll-final-value');
   const btnRollAgainEl = document.getElementById('btn-roll-again');
+  const ROLL_ANIMATION_MS = 1950;
+  const D6_PIP_LAYOUTS = {
+    1: [5],
+    2: [3, 7],
+    3: [3, 5, 7],
+    4: [1, 3, 7, 9],
+    5: [1, 3, 5, 7, 9],
+    6: [1, 3, 4, 6, 7, 9],
+  };
+  const D6_TARGET_ROTATIONS = {
+    1: { x: 0, y: 0 },
+    2: { x: 0, y: -90 },
+    3: { x: -90, y: 0 },
+    4: { x: 90, y: 0 },
+    5: { x: 0, y: 90 },
+    6: { x: 0, y: 180 },
+  };
   let lastRollAction = null;
+  let isRollAnimating = false;
+  let activeRollToken = 0;
+  let rollAnimationTimer = null;
 
   function rollDie(sides = 6) {
     return Math.floor(Math.random() * sides) + 1;
@@ -236,21 +256,117 @@
     };
   }
 
+  function prefersReducedMotion() {
+    return Boolean(
+      window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  function cancelActiveRollAnimation() {
+    if (rollAnimationTimer !== null) {
+      clearTimeout(rollAnimationTimer);
+      rollAnimationTimer = null;
+    }
+    activeRollToken += 1;
+    isRollAnimating = false;
+    if (btnRollAgainEl) btnRollAgainEl.disabled = false;
+  }
+
   function closeSkillRollModal() {
+    cancelActiveRollAnimation();
     if (!rollModalEl) return;
     rollModalEl.hidden = true;
   }
 
-  function renderDiceStage(diceEntries, diceSumText = '') {
-    if (!rollDiceStageEl) return;
+  function createD6Face(faceNum) {
+    const face = document.createElement('div');
+    face.className = `die-face die-face-${faceNum} die-face-pips`;
+    const activePips = new Set(D6_PIP_LAYOUTS[faceNum] || []);
+    for (let cell = 1; cell <= 9; cell += 1) {
+      const slot = document.createElement('span');
+      slot.className = activePips.has(cell) ? 'die-pip' : 'die-pip-empty';
+      face.appendChild(slot);
+    }
+    return face;
+  }
+
+  function createNumberedDieFace(faceNum, displayValue, sides) {
+    const face = document.createElement('div');
+    face.className = `die-face die-face-${faceNum} die-face-numbered`;
+    const tag = document.createElement('span');
+    tag.className = 'die-face-type';
+    tag.textContent = `d${sides}`;
+    const num = document.createElement('span');
+    num.className = 'die-face-val';
+    num.textContent = String(displayValue);
+    face.append(tag, num);
+    return face;
+  }
+
+  function create3dDieElement(entry, index, animate) {
+    const sides = Number(entry.sides) || 6;
+    const value = Number(entry.value) || 1;
+    const isD6 = sides === 6 && value >= 1 && value <= 6;
+
+    const scene = document.createElement('div');
+    scene.className = `die-scene${animate ? ' is-tossing' : ''}`;
+    scene.style.setProperty('--die-delay', `${Math.min(index * 55, 220)}ms`);
+    if (entry.title) scene.title = entry.title;
+    scene.setAttribute('aria-label', `${entry.title || `d${sides}`}: ${value}`);
+
+    const cube = document.createElement('div');
+    cube.className = 'die-cube';
+
+    if (isD6) {
+      for (let f = 1; f <= 6; f += 1) {
+        cube.appendChild(createD6Face(f));
+      }
+    } else {
+      cube.appendChild(createNumberedDieFace(1, value, sides));
+      for (let f = 2; f <= 6; f += 1) {
+        const previewVal = ((value + f * 3 - 2) % sides) + 1;
+        cube.appendChild(createNumberedDieFace(f, previewVal, sides));
+      }
+    }
+
+    const baseTarget = isD6 ? D6_TARGET_ROTATIONS[value] : { x: 0, y: 0 };
+    if (animate) {
+      const startX = (index % 2 === 0 ? 1 : -1) * (45 + index * 25);
+      const startY = (index % 2 === 0 ? -1 : 1) * (55 + index * 30);
+      const spinsX = 3 + (index % 2);
+      const spinsY = 3 + ((index + 1) % 2);
+      const targetX = baseTarget.x + 360 * spinsX;
+      const targetY = baseTarget.y + 360 * spinsY;
+
+      cube.style.transition = 'none';
+      cube.style.transform = `rotateX(${startX}deg) rotateY(${startY}deg)`;
+      cube.dataset.targetTransform = `rotateX(${targetX}deg) rotateY(${targetY}deg)`;
+    } else {
+      cube.style.transition = 'none';
+      cube.style.transform = `rotateX(${baseTarget.x}deg) rotateY(${baseTarget.y}deg)`;
+    }
+
+    const shadow = document.createElement('div');
+    shadow.className = 'die-shadow';
+
+    scene.append(cube, shadow);
+    return { scene, cube };
+  }
+
+  function renderDiceStage(diceEntries, diceSumText = '', animate = false) {
+    if (!rollDiceStageEl) return [];
     rollDiceStageEl.innerHTML = '';
 
     if (!Array.isArray(diceEntries) || diceEntries.length === 0) {
       rollDiceStageEl.hidden = true;
-      return;
+      return [];
     }
 
     rollDiceStageEl.hidden = false;
+    rollDiceStageEl.dataset.diceSize =
+      diceEntries.length >= 7 ? 'compact' : diceEntries.length >= 4 ? 'medium' : 'normal';
+
+    const cubes = [];
     diceEntries.forEach((entry, idx) => {
       if (idx > 0) {
         const op = document.createElement('span');
@@ -264,26 +380,26 @@
         rollDiceStageEl.appendChild(op);
       }
 
-      const die = document.createElement('div');
-      die.className = `roll-die${diceEntries.length > 4 ? ' roll-die-compact' : ''}`;
-      die.textContent = String(entry.value);
-      if (entry.title) die.title = entry.title;
-      rollDiceStageEl.appendChild(die);
+      const { scene, cube } = create3dDieElement(entry, idx, animate);
+      cubes.push(cube);
+      rollDiceStageEl.appendChild(scene);
     });
 
     if (diceSumText !== '') {
       const eq = document.createElement('span');
-      eq.className = 'roll-dice-op';
+      eq.className = 'roll-dice-op roll-sum-reveal';
       eq.textContent = '=';
       const sumBox = document.createElement('div');
-      sumBox.className = 'roll-dice-sum';
+      sumBox.className = 'roll-dice-sum roll-sum-reveal';
       sumBox.textContent = String(diceSumText);
+      if (animate) {
+        eq.hidden = true;
+        sumBox.hidden = true;
+      }
       rollDiceStageEl.append(eq, sumBox);
     }
 
-    rollDiceStageEl.classList.remove('is-rolling');
-    void rollDiceStageEl.offsetWidth;
-    rollDiceStageEl.classList.add('is-rolling');
+    return cubes;
   }
 
   function openRollModal({
@@ -302,28 +418,21 @@
   }) {
     if (!rollModalEl || !rollDialogEl) return;
 
+    cancelActiveRollAnimation();
+    const myToken = activeRollToken;
+    const shouldAnimate =
+      Array.isArray(diceEntries) && diceEntries.length > 0 && !prefersReducedMotion();
+
     lastRollAction = allowRollAgain && typeof onRollAgain === 'function' ? onRollAgain : null;
-    rollDialogEl.dataset.rollOutcome = outcome;
 
     if (rollKickerEl) rollKickerEl.textContent = kicker || 'ROLAGEM';
     if (rollTitleEl) rollTitleEl.textContent = title || '';
 
-    if (rollSpecialBannerEl) {
-      if (bannerText) {
-        rollSpecialBannerEl.textContent = bannerText;
-        rollSpecialBannerEl.hidden = false;
-      } else {
-        rollSpecialBannerEl.textContent = '';
-        rollSpecialBannerEl.hidden = true;
-      }
-    }
-
-    renderDiceStage(diceEntries, diceSumText);
+    const cubes = renderDiceStage(diceEntries, diceSumText, shouldAnimate);
 
     if (rollBreakdownEl) {
       rollBreakdownEl.innerHTML = '';
       if (Array.isArray(breakdownRows) && breakdownRows.length > 0) {
-        rollBreakdownEl.hidden = false;
         breakdownRows.forEach(({ label, value }) => {
           const row = document.createElement('div');
           row.className = 'roll-breakdown-row';
@@ -336,27 +445,96 @@
           row.append(lbl, val);
           rollBreakdownEl.appendChild(row);
         });
-      } else {
-        rollBreakdownEl.hidden = true;
       }
     }
 
-    if (rollFinalBoxEl) {
-      rollFinalBoxEl.hidden = !showFinal;
-      if (showFinal) {
-        if (rollFinalLabelEl) rollFinalLabelEl.textContent = finalLabel;
-        if (rollFinalValueEl) rollFinalValueEl.textContent = String(finalValue);
-      }
+    if (rollFinalBoxEl && showFinal) {
+      if (rollFinalLabelEl) rollFinalLabelEl.textContent = finalLabel;
+      if (rollFinalValueEl) rollFinalValueEl.textContent = String(finalValue);
     }
 
+    const revealFinalState = () => {
+      isRollAnimating = false;
+      rollAnimationTimer = null;
+      rollDialogEl.dataset.rollState = 'done';
+      rollDialogEl.dataset.rollOutcome = outcome;
+
+      if (rollSpecialBannerEl) {
+        if (bannerText) {
+          rollSpecialBannerEl.textContent = bannerText;
+          rollSpecialBannerEl.hidden = false;
+        } else {
+          rollSpecialBannerEl.textContent = '';
+          rollSpecialBannerEl.hidden = true;
+        }
+      }
+
+      if (rollDiceStageEl) {
+        rollDiceStageEl.querySelectorAll('.roll-sum-reveal').forEach((el) => {
+          el.hidden = false;
+        });
+        rollDiceStageEl.querySelectorAll('.die-scene').forEach((scene) => {
+          scene.classList.remove('is-tossing');
+          scene.classList.add('is-settled');
+        });
+      }
+
+      if (rollBreakdownEl) {
+        rollBreakdownEl.hidden = !(Array.isArray(breakdownRows) && breakdownRows.length > 0);
+      }
+      if (rollFinalBoxEl) {
+        rollFinalBoxEl.hidden = !showFinal;
+      }
+      if (btnRollAgainEl) {
+        btnRollAgainEl.hidden = !lastRollAction;
+        btnRollAgainEl.disabled = false;
+      }
+    };
+
+    if (!shouldAnimate) {
+      rollModalEl.hidden = false;
+      revealFinalState();
+      return;
+    }
+
+    isRollAnimating = true;
+    rollDialogEl.dataset.rollState = 'rolling';
+    rollDialogEl.dataset.rollOutcome = 'rolling';
+
+    if (rollSpecialBannerEl) {
+      rollSpecialBannerEl.textContent = 'Rolando dados...';
+      rollSpecialBannerEl.hidden = false;
+    }
+    if (rollBreakdownEl) rollBreakdownEl.hidden = true;
+    if (rollFinalBoxEl) rollFinalBoxEl.hidden = true;
     if (btnRollAgainEl) {
       btnRollAgainEl.hidden = !lastRollAction;
+      btnRollAgainEl.disabled = true;
     }
 
     rollModalEl.hidden = false;
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (myToken !== activeRollToken || rollModalEl.hidden) return;
+        cubes.forEach((cube, idx) => {
+          const duration = Math.max(1550, ROLL_ANIMATION_MS - idx * 40);
+          cube.style.transition = `transform ${duration}ms cubic-bezier(0.16, 1, 0.3, 1)`;
+          if (cube.dataset.targetTransform) {
+            cube.style.transform = cube.dataset.targetTransform;
+          }
+        });
+      });
+    });
+
+    rollAnimationTimer = setTimeout(() => {
+      if (myToken !== activeRollToken || rollModalEl.hidden) return;
+      revealFinalState();
+    }, ROLL_ANIMATION_MS);
   }
 
   function rollSkillCheck(rowId, skillName) {
+    if (isRollAnimating) return;
     const selAtb = document.getElementById(`${rowId}-atb`);
     const inpPts = document.getElementById(`${rowId}-pts`);
 
@@ -401,8 +579,8 @@
           ? 'Desastre! (1 + 1)'
           : '',
       diceEntries: [
-        { value: d1, title: '1º dado (d6)' },
-        { value: d2, title: '2º dado (d6)' },
+        { value: d1, sides: 6, title: '1º dado (d6)' },
+        { value: d2, sides: 6, title: '2º dado (d6)' },
       ],
       diceSumText: String(diceSum),
       breakdownRows: [
@@ -420,6 +598,7 @@
   }
 
   function rollCombatAttack(combatId) {
+    if (isRollAnimating) return;
     const item = combatItems.find((c) => c.id === combatId);
     if (!item) return;
 
@@ -481,8 +660,8 @@
           ? 'Desastre! (1 + 1)'
           : '',
       diceEntries: [
-        { value: d1, title: '1º dado (d6)' },
-        { value: d2, title: '2º dado (d6)' },
+        { value: d1, sides: 6, title: '1º dado (d6)' },
+        { value: d2, sides: 6, title: '2º dado (d6)' },
       ],
       diceSumText: String(diceSum),
       breakdownRows: [
@@ -588,6 +767,7 @@
   }
 
   function rollCombatDamage(combatId) {
+    if (isRollAnimating) return;
     const item = combatItems.find((c) => c.id === combatId);
     if (!item) return;
 
@@ -624,6 +804,7 @@
           rolls.push(r);
           diceEntries.push({
             value: r,
+            sides: term.sides,
             op: term.sign < 0 ? '-' : '+',
             title: `d${term.sides}`,
           });
