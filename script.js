@@ -50,8 +50,17 @@
 
   // Estado dinâmico de Combate, Inventário e Histórico de Rolagens
   const MAX_ROLL_HISTORY = 200;
-  const ROLL_HISTORY_TYPES = ['pericia', 'ataque', 'dano'];
+  const ROLL_HISTORY_TYPES = ['atributo', 'pericia', 'ataque', 'dano'];
   const ROLL_HISTORY_OUTCOMES = ['normal', 'critical', 'disaster', 'damage'];
+  const ATTR_LABELS = {
+    FOR: 'Força',
+    DES: 'Destreza',
+    CON: 'Constituição',
+    INT: 'Inteligência',
+    SAB: 'Sabedoria',
+    CAR: 'Carisma',
+    POD: 'Poder',
+  };
   let combatItems = [];
   let inventoryItems = [];
   let rollHistory = [];
@@ -850,6 +859,129 @@
     }, ROLL_ANIMATION_MS);
   }
 
+  function rollAttributeCheck(attrAbbr) {
+    if (isRollAnimating) return;
+    const abbr = String(attrAbbr || '').trim().toUpperCase();
+    if (!abbr) return;
+
+    const attrVal = getAttrValue(abbr);
+    const attrName = ATTR_LABELS[abbr] ? `${ATTR_LABELS[abbr]} (${abbr})` : abbr;
+
+    const d1 = rollD6();
+    const d2 = rollD6();
+    const diceSum = d1 + d2;
+    const total = diceSum + attrVal;
+
+    const isDisaster = d1 === 1 && d2 === 1;
+    const isCritical = d1 === 6 && d2 === 6;
+    const outcome = isCritical ? 'critical' : isDisaster ? 'disaster' : 'normal';
+
+    recordRollHistory({
+      type: 'atributo',
+      name: attrName,
+      dice: [d1, d2],
+      diceSum,
+      formula: `2d6 ${formatSignedMod(attrVal)}`,
+      modifiers: `Atributo (${abbr}) ${formatSignedMod(attrVal)}`,
+      total,
+      outcome,
+      attr: abbr,
+      attrVal,
+    });
+
+    openRollModal({
+      kicker: 'TESTE DE ATRIBUTO',
+      title: attrName,
+      outcome,
+      bannerText: isCritical
+        ? 'Sucesso Crítico! (6 + 6)'
+        : isDisaster
+          ? 'Desastre! (1 + 1)'
+          : '',
+      diceEntries: [
+        { value: d1, sides: 6, title: '1º dado (d6)' },
+        { value: d2, sides: 6, title: '2º dado (d6)' },
+      ],
+      diceSumText: String(diceSum),
+      breakdownRows: [
+        { label: '2d6', value: `${d1} + ${d2} = ${diceSum}` },
+        { label: `Atributo (${abbr})`, value: formatSignedMod(attrVal) },
+      ],
+      finalLabel: 'RESULTADO FINAL',
+      finalValue: String(total),
+      onRollAgain: () => rollAttributeCheck(abbr),
+    });
+  }
+
+  function setupAttributesInteraction() {
+    const panelEl = document.getElementById('attrs-panel');
+    const toggleBtn = document.getElementById('btn-toggle-attrs-edit');
+    const attrInputs = Array.from(document.querySelectorAll('[data-attr]'));
+    const attrCards = Array.from(document.querySelectorAll('[data-attr-card]'));
+    if (!panelEl || attrInputs.length === 0) return;
+
+    let isEditMode = false;
+
+    const applyMode = (editMode) => {
+      isEditMode = Boolean(editMode);
+      panelEl.dataset.attrsMode = isEditMode ? 'edit' : 'roll';
+
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-pressed', String(isEditMode));
+        toggleBtn.classList.toggle('is-active', isEditMode);
+        toggleBtn.title = isEditMode
+          ? 'Modo de edição ativo — clique para voltar ao modo de rolagem'
+          : 'Ativar modo de edição dos atributos';
+      }
+
+      attrInputs.forEach((inp) => {
+        const abbr = inp.dataset.attr || '';
+        const label = ATTR_LABELS[abbr] || abbr;
+        inp.readOnly = !isEditMode;
+        if (isEditMode) {
+          inp.removeAttribute('inputmode');
+          inp.title = `Editar ${label}`;
+        } else {
+          inp.setAttribute('inputmode', 'none');
+          inp.title = `Clique para rolar 2d6 + ${abbr}`;
+          if (document.activeElement === inp) inp.blur();
+        }
+      });
+
+      attrCards.forEach((card) => {
+        const abbr = card.dataset.attrCard || '';
+        const label = ATTR_LABELS[abbr] || abbr;
+        card.title = isEditMode ? `Editando ${label}` : `Clique para rolar 2d6 + ${abbr}`;
+      });
+    };
+
+    if (toggleBtn) {
+      toggleBtn.addEventListener('click', () => {
+        applyMode(!isEditMode);
+      });
+    }
+
+    attrCards.forEach((card) => {
+      const abbr = card.dataset.attrCard;
+      card.addEventListener('click', () => {
+        if (isEditMode) return;
+        rollAttributeCheck(abbr);
+      });
+    });
+
+    attrInputs.forEach((inp) => {
+      const abbr = inp.dataset.attr;
+      inp.addEventListener('keydown', (e) => {
+        if (!isEditMode && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          rollAttributeCheck(abbr);
+        }
+      });
+    });
+
+    applyMode(false);
+  }
+
   function rollSkillCheck(rowId, skillName) {
     if (isRollAnimating) return;
     const selAtb = document.getElementById(`${rowId}-atb`);
@@ -1211,6 +1343,7 @@
   }
 
   function getRollTypeLabel(type) {
+    if (type === 'atributo') return 'Atributo';
     if (type === 'pericia') return 'Perícia';
     if (type === 'ataque') return 'Ataque';
     if (type === 'dano') return 'Dano';
@@ -1232,7 +1365,10 @@
       outcome: ROLL_HISTORY_OUTCOMES.includes(entry.outcome) ? entry.outcome : 'normal',
     };
 
-    if (record.type === 'pericia' || record.type === 'ataque') {
+    if (record.type === 'atributo') {
+      record.attr = String(entry.attr || '').trim();
+      record.attrVal = Number(entry.attrVal) || 0;
+    } else if (record.type === 'pericia' || record.type === 'ataque') {
       record.skillName = String(entry.skillName || '').trim();
       record.skillPts = Number(entry.skillPts) || 0;
       record.attr = String(entry.attr || '').trim();
@@ -2413,7 +2549,10 @@
           outcome,
         };
 
-        if (type === 'pericia' || type === 'ataque') {
+        if (type === 'atributo') {
+          base.attr = String(entry.attr ?? '').trim();
+          base.attrVal = Number(entry.attrVal) || 0;
+        } else if (type === 'pericia' || type === 'ataque') {
           base.skillName = String(entry.skillName ?? '').trim();
           base.skillPts = Number(entry.skillPts) || 0;
           base.attr = String(entry.attr ?? '').trim();
@@ -3641,6 +3780,7 @@
     LEGACY_SKILL_ROW_IDS.slice(0, SKILL_NAMES.length)
   );
   setupSkillRollModal();
+  setupAttributesInteraction();
   setupRollHistory();
   setupMarkers();
   bindEvents();

@@ -119,42 +119,50 @@
     <div class="sheet-columns">
       <!-- COLUNA ESQUERDA: Atributos, Barras Vitais, Armadura e Pontos -->
       <section class="col-left">
-        <div class="panel">
-          <h2 class="panel-title">ATRIBUTOS</h2>
+        <div class="panel attrs-panel" id="attrs-panel" data-attrs-mode="roll">
+          <div class="panel-header-with-action">
+            <h2 class="panel-title">ATRIBUTOS</h2>
+            <button type="button" id="btn-toggle-attrs-edit" class="attrs-edit-toggle no-print" aria-pressed="false" title="Ativar modo de edição dos atributos" aria-label="Alternar modo de edição dos atributos">
+              <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+                <path d="M10 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" fill="none" stroke="currentColor" stroke-width="1.6" />
+                <path d="M16.2 10a6.3 6.3 0 0 0-.08-.98l1.64-1.28a.4.4 0 0 0 .1-.5l-1.56-2.7a.4.4 0 0 0-.48-.17l-1.94.78a6.2 6.2 0 0 0-1.7-.98l-.3-2.06a.4.4 0 0 0-.39-.34H8.5a.4.4 0 0 0-.4.34l-.3 2.06c-.6.24-1.18.57-1.7.98l-1.93-.78a.4.4 0 0 0-.49.17l-1.55 2.7a.4.4 0 0 0 .1.5l1.63 1.28a6.4 6.4 0 0 0 0 1.96l-1.63 1.28a.4.4 0 0 0-.1.5l1.55 2.7a.4.4 0 0 0 .49.17l1.93-.78c.52.41 1.1.74 1.7.98l.3 2.06a.4.4 0 0 0 .4.34h3.1a.4.4 0 0 0 .39-.34l.3-2.06c.6-.24 1.18-.57 1.7-.98l1.94.78a.4.4 0 0 0 .48-.17l1.56-2.7a.4.4 0 0 0-.1-.5l-1.64-1.28c.05-.32.08-.65.08-.98Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" />
+              </svg>
+            </button>
+          </div>
           <div class="attrs-grid">
-            <div class="attr-card">
+            <div class="attr-card" data-attr-card="FOR">
               <span class="attr-abbr">FOR</span>
-              <input type="number" id="attr-FOR" class="attr-input" value="1" data-attr="FOR" data-save>
+              <input type="number" id="attr-FOR" class="attr-input" value="1" data-attr="FOR" data-save readonly inputmode="none">
               <span class="attr-name">Força</span>
             </div>
-            <div class="attr-card">
+            <div class="attr-card" data-attr-card="DES">
               <span class="attr-abbr">DES</span>
-              <input type="number" id="attr-DES" class="attr-input" value="1" data-attr="DES" data-save>
+              <input type="number" id="attr-DES" class="attr-input" value="1" data-attr="DES" data-save readonly inputmode="none">
               <span class="attr-name">Destreza</span>
             </div>
-            <div class="attr-card">
+            <div class="attr-card" data-attr-card="CON">
               <span class="attr-abbr">CON</span>
-              <input type="number" id="attr-CON" class="attr-input" value="1" data-attr="CON" data-save>
+              <input type="number" id="attr-CON" class="attr-input" value="1" data-attr="CON" data-save readonly inputmode="none">
               <span class="attr-name">Constituição</span>
             </div>
-            <div class="attr-card">
+            <div class="attr-card" data-attr-card="INT">
               <span class="attr-abbr">INT</span>
-              <input type="number" id="attr-INT" class="attr-input" value="1" data-attr="INT" data-save>
+              <input type="number" id="attr-INT" class="attr-input" value="1" data-attr="INT" data-save readonly inputmode="none">
               <span class="attr-name">Inteligência</span>
             </div>
-            <div class="attr-card">
+            <div class="attr-card" data-attr-card="SAB">
               <span class="attr-abbr">SAB</span>
-              <input type="number" id="attr-SAB" class="attr-input" value="1" data-attr="SAB" data-save>
+              <input type="number" id="attr-SAB" class="attr-input" value="1" data-attr="SAB" data-save readonly inputmode="none">
               <span class="attr-name">Sabedoria</span>
             </div>
-            <div class="attr-card">
+            <div class="attr-card" data-attr-card="CAR">
               <span class="attr-abbr">CAR</span>
-              <input type="number" id="attr-CAR" class="attr-input" value="1" data-attr="CAR" data-save>
+              <input type="number" id="attr-CAR" class="attr-input" value="1" data-attr="CAR" data-save readonly inputmode="none">
               <span class="attr-name">Carisma</span>
             </div>
-            <div class="attr-card attr-card-poder">
+            <div class="attr-card attr-card-poder" data-attr-card="POD">
               <span class="attr-abbr">POD</span>
-              <input type="number" id="attr-POD" class="attr-input" value="0" data-attr="POD" data-save>
+              <input type="number" id="attr-POD" class="attr-input" value="0" data-attr="POD" data-save readonly inputmode="none">
               <span class="attr-name">Poder</span>
             </div>
           </div>
@@ -515,6 +523,7 @@
 
               <div class="roll-history-filters" id="roll-history-filters" role="group" aria-label="Filtrar histórico de rolagens">
                 <button type="button" class="history-filter-btn active" data-history-filter="all">Todas</button>
+                <button type="button" class="history-filter-btn" data-history-filter="atributo">Atributos</button>
                 <button type="button" class="history-filter-btn" data-history-filter="pericia">Perícias</button>
                 <button type="button" class="history-filter-btn" data-history-filter="ataque">Ataques</button>
                 <button type="button" class="history-filter-btn" data-history-filter="dano">Danos</button>

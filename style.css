@@ -882,6 +882,59 @@ textarea:focus {
 }
 
 /* Atributos */
+.panel-header-with-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
+.panel-header-with-action .panel-title {
+  margin: 0;
+}
+
+.attrs-edit-toggle {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, transform 0.2s ease;
+}
+
+.attrs-edit-toggle:hover,
+.attrs-edit-toggle:focus-visible {
+  color: var(--ink);
+  background: var(--panel-alt);
+  border-color: var(--border);
+  outline: none;
+}
+
+.attrs-edit-toggle.is-active {
+  color: var(--accent);
+  background: var(--focus-bg);
+  border-color: var(--accent);
+}
+
+.attrs-edit-toggle.is-active svg {
+  transform: rotate(45deg);
+}
+
+.attrs-edit-toggle svg {
+  transition: transform 0.22s ease;
+}
+
 .attrs-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -897,7 +950,49 @@ textarea:focus {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  transition: border-color 0.16s ease;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.attrs-panel[data-attrs-mode="roll"] .attr-card {
+  cursor: pointer;
+}
+
+.attrs-panel[data-attrs-mode="roll"] .attr-card:hover {
+  border-color: var(--accent);
+  background: var(--focus-bg);
+}
+
+.attrs-panel[data-attrs-mode="roll"] .attr-card:active {
+  transform: scale(0.97);
+}
+
+.attrs-panel[data-attrs-mode="roll"] .attr-input {
+  cursor: pointer;
+  user-select: none;
+  caret-color: transparent;
+}
+
+.attrs-panel[data-attrs-mode="roll"] .attr-input:focus {
+  background: transparent;
+}
+
+.attrs-panel[data-attrs-mode="edit"] .attr-card {
+  border-style: dashed;
+}
+
+.attrs-panel[data-attrs-mode="edit"] .attr-input {
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 2px;
+  width: calc(100% - 8px);
+  cursor: text;
+}
+
+.attrs-panel[data-attrs-mode="edit"] .attr-input:focus {
+  border-color: var(--accent);
+  background: var(--input-bg);
+  box-shadow: 0 0 0 2px var(--focus-ring);
 }
 
 .attr-card:focus-within {
@@ -3120,6 +3215,16 @@ textarea:focus {
   letter-spacing: 0.4px;
   border: 1px solid var(--border);
   white-space: nowrap;
+}
+
+.history-type-atributo {
+  background: rgba(16, 185, 129, 0.14);
+  color: #34d399;
+  border-color: #10b981;
+}
+
+[data-mode="light"] .history-type-atributo {
+  color: #047857;
 }
 
 .history-type-pericia {
