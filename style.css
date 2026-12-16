@@ -838,10 +838,6 @@ textarea:focus {
   padding-bottom: 4px;
 }
 
-.header-line-full {
-  grid-column: 1 / -1;
-}
-
 .header-line label {
   font-size: 10px;
   font-weight: 700;

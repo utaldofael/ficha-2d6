@@ -67,6 +67,7 @@
   let rollHistoryFilter = 'all';
   let editingCombatId = null;
   let editingInventoryId = null;
+  let preservedHeaderAparencia = '';
 
   function hasOwn(obj, prop) {
     return Object.prototype.hasOwnProperty.call(obj, prop);
@@ -2575,6 +2576,9 @@
     document.querySelectorAll('[data-save]').forEach((el) => {
       if (el.id) fields[el.id] = el.value;
     });
+    if (preservedHeaderAparencia !== '') {
+      fields.aparencia = preservedHeaderAparencia;
+    }
 
     const markers = {};
     document.querySelectorAll('[data-marker-group]').forEach((group) => {
@@ -2634,10 +2638,15 @@
     }
 
     if (hasOwn(data, 'fields') && data.fields && typeof data.fields === 'object') {
+      preservedHeaderAparencia = hasOwn(data.fields, 'aparencia')
+        ? String(data.fields.aparencia ?? '')
+        : '';
       Object.entries(data.fields).forEach(([id, val]) => {
         const el = document.getElementById(id);
         if (el) el.value = val;
       });
+    } else {
+      preservedHeaderAparencia = '';
     }
 
     if (hasOwn(data, 'markers') && data.markers && typeof data.markers === 'object') {
@@ -2726,6 +2735,7 @@
     combatItems = [];
     inventoryItems = [];
     rollHistory = [];
+    preservedHeaderAparencia = '';
     rollHistoryFilter = 'all';
     if (rollHistoryFiltersEl) {
       rollHistoryFiltersEl.querySelectorAll('[data-history-filter]').forEach((btn) => {
@@ -2813,7 +2823,6 @@
     const markers = data.markers || {};
     const charName = String(fields.nome || '').trim();
     const playerName = String(fields.jogador || '').trim();
-    const quickSummary = String(fields.aparencia || '').trim();
 
     // Ajusta título temporário para sugerir nome do arquivo ao salvar PDF
     document.title = charName
@@ -2860,9 +2869,6 @@
 
     addIdField('Personagem', charName || 'Sem nome');
     addIdField('Jogador', playerName || '—');
-    if (quickSummary) {
-      addIdField('Aparência e Personalidade', quickSummary, true);
-    }
 
     const campaignLabel =
       campaignModeEl?.options[campaignModeEl.selectedIndex]?.textContent || '';
