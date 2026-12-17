@@ -3423,6 +3423,15 @@
         light: { bg: 'linear-gradient(135deg, #F3E5FD, #FCE4F3 55%, #E0F7F5)', surface: '#FFFFFF', accent: '#C91F8A', secondary: '#0D9488', text: '#1C1224' },
       },
     },
+    {
+      id: 'toxic-neon',
+      name: 'Toxic Neon',
+      description: 'Estética cyberpunk radioativa em verde neon, esmeralda e grafite sombrio.',
+      preview: {
+        dark: { bg: 'radial-gradient(circle at 20% 20%, #1A3314, #090D08 75%)', surface: '#121C10', accent: '#B6FF00', secondary: '#00D878', text: '#EEF7E8' },
+        light: { bg: 'radial-gradient(circle at 20% 20%, #D9F7B5, #F0F7E9 75%)', surface: '#F8FCF4', accent: '#7CFF00', secondary: '#00D878', text: '#15351C' },
+      },
+    },
   ];
   const VALID_THEME_IDS = THEMES_CATALOG.map((t) => t.id);
 

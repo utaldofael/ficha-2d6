@@ -303,6 +303,68 @@
     radial-gradient(circle at 78% 88%, rgba(237, 53, 166, 0.08), transparent 42%);
 }
 
+/* Tema 6: Toxic Neon */
+:root[data-theme="toxic-neon"][data-mode="dark"] {
+  --bg-page: #090d08;
+  --bg-secondary: #111c0d;
+  --panel-bg: #121c10;
+  --panel-alt: #182715;
+  --input-bg: #0c140a;
+  --ink: #eef7e8;
+  --muted: #98b594;
+  --border: #254020;
+  --border-subtle: #1b2f17;
+  --accent: #b6ff00;
+  --accent-hover: #7cff00;
+  --accent-soft: #1f3d16;
+  --accent-emerald: #00d878;
+  --accent-gradient: linear-gradient(135deg, #b6ff00 0%, #7cff00 55%, #00d878 100%);
+  --bar-track: #0c140a;
+  --focus-bg: rgba(182, 255, 0, 0.13);
+  --focus-ring: rgba(182, 255, 0, 0.34);
+  --shadow-sm: 0 2px 10px rgba(0, 216, 120, 0.12);
+  --shadow-md: 0 14px 36px rgba(4, 12, 5, 0.72);
+  --die-bg-start: #1c2f17;
+  --die-bg-end: #0c150a;
+  --die-border: rgba(182, 255, 0, 0.72);
+  --die-pip-glow: rgba(182, 255, 0, 0.55);
+  --print-accent: #1e7a28;
+  --bg-ambient:
+    radial-gradient(circle at 12% 10%, rgba(182, 255, 0, 0.12), transparent 40%),
+    radial-gradient(circle at 86% 18%, rgba(0, 216, 120, 0.12), transparent 40%),
+    radial-gradient(circle at 50% 94%, rgba(124, 255, 0, 0.09), transparent 44%);
+}
+
+:root[data-theme="toxic-neon"][data-mode="light"] {
+  --bg-page: #f0f7e9;
+  --bg-secondary: #e3f0d8;
+  --panel-bg: #f8fcf4;
+  --panel-alt: #eaf4e2;
+  --input-bg: #eef6e7;
+  --ink: #15351c;
+  --muted: #466b4c;
+  --border: #b8d9a6;
+  --border-subtle: #d2e8c5;
+  --accent: #3f9100;
+  --accent-hover: #7cff00;
+  --accent-soft: #d9f7b5;
+  --accent-emerald: #00a85c;
+  --accent-gradient: linear-gradient(135deg, #b6ff00 0%, #7cff00 58%, #00d878 100%);
+  --bar-track: #c4deb8;
+  --focus-bg: rgba(124, 255, 0, 0.18);
+  --focus-ring: rgba(0, 216, 120, 0.34);
+  --shadow-sm: 0 2px 8px rgba(21, 53, 28, 0.08);
+  --shadow-md: 0 12px 28px rgba(21, 53, 28, 0.14);
+  --die-bg-start: #ffffff;
+  --die-bg-end: #e5f5d8;
+  --die-border: rgba(0, 168, 92, 0.6);
+  --die-pip-glow: rgba(124, 255, 0, 0.35);
+  --print-accent: #1e7a28;
+  --bg-ambient:
+    radial-gradient(circle at 12% 10%, rgba(182, 255, 0, 0.16), transparent 42%),
+    radial-gradient(circle at 86% 18%, rgba(0, 216, 120, 0.1), transparent 40%);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -349,8 +411,45 @@ body {
 }
 
 :root[data-theme="cosmic-psychedelic"] .brand-2d6,
-:root[data-theme="liquid-blood"] .brand-2d6 {
+:root[data-theme="liquid-blood"] .brand-2d6,
+:root[data-theme="toxic-neon"] .brand-2d6 {
   background: var(--accent-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+:root[data-theme="toxic-neon"] .btn-primary,
+:root[data-theme="toxic-neon"] .btn-add-record,
+:root[data-theme="toxic-neon"] .tools-menu-item.menu-item-accent,
+:root[data-theme="toxic-neon"] .history-filter-btn.active,
+:root[data-theme="toxic-neon"] .appearance-mode-btn.active,
+:root[data-theme="toxic-neon"] .mobile-nav-btn.active {
+  background-image: var(--accent-gradient);
+  border-color: #7cff00;
+  color: #090d08;
+  box-shadow: 0 0 12px rgba(182, 255, 0, 0.22);
+}
+
+:root[data-theme="toxic-neon"] .combat-roll-attack:hover,
+:root[data-theme="toxic-neon"] .combat-roll-attack:focus-visible {
+  background-image: var(--accent-gradient);
+  border-color: #7cff00;
+  color: #090d08;
+}
+
+:root[data-theme="toxic-neon"] .sheet-header {
+  border-top: 2px solid #b6ff00;
+  box-shadow: var(--shadow-sm), inset 0 16px 26px -22px rgba(182, 255, 0, 0.3);
+}
+
+:root[data-theme="toxic-neon"][data-mode="light"] .sheet-header {
+  border-top-color: #00a85c;
+  box-shadow: var(--shadow-sm), inset 0 16px 26px -22px rgba(0, 216, 120, 0.2);
+}
+
+:root[data-theme="toxic-neon"][data-mode="light"] .brand-2d6 {
+  background: linear-gradient(135deg, #2b7a00 0%, #00a85c 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

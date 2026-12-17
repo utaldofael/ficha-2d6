@@ -9,6 +9,7 @@
     'cosmic-psychedelic',
     'liquid-blood',
     'acid-trip',
+    'toxic-neon',
   ];
   const PERSIST_PREF_KEY = 'ficha_2d6_persist_session';
 
